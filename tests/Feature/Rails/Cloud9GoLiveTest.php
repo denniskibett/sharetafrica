@@ -408,4 +408,31 @@ class Cloud9GoLiveTest extends TestCase
         $this->assertNull($rails->fallbackFor($collect, $u));
         $this->get('/admin/rails')->assertSee('Paybill settlement not sorted yet');
     }
+
+    public function test_owner_funds_that_were_one_persons_money_move_to_their_wallet_once_with_full_metadata(): void
+    {
+        $this->cloud9Holds('6005.00');
+        $dennis = User::factory()->create(['phone' => '0717492048', 'name' => 'Dennis Kibet']);
+        $dennis->forceFill(['handle' => 'dennis.kibet'])->save();
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '5', '--note' => 'Opening balance'])->assertSuccessful();
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '6,000', '--note' => 'From denniskibett Cloud9 wallet'])->assertSuccessful();
+        [$j1, $j2] = \App\Models\LedgerJournal::where('type', 'owner_funding')->orderBy('id')->pluck('id')->all();
+        $this->assertSame('9P45PP4B', \App\Models\LedgerJournal::find($j2)->meta['cloud9']['wallet_id']);   // funding keeps Cloud9's state too
+
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '6,005', '--from-journal' => [$j1, $j2], '--reason' => 'short', '--requested-by' => 'Dennis'])->assertFailed();
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '7,000', '--from-journal' => [$j1, $j2], '--reason' => 'Sent from his own Cloud9 wallet', '--requested-by' => 'Dennis Kibet'])->assertFailed();
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '6,005', '--from-journal' => [$j1, $j2], '--reason' => 'Sent from his own Cloud9 wallet', '--requested-by' => 'Dennis Kibet', '--refs' => 'C9 transfers'])->assertSuccessful();
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '1', '--from-journal' => [$j2], '--reason' => 'Sent from his own Cloud9 wallet', '--requested-by' => 'Dennis Kibet'])->assertFailed();   // once
+
+        $this->assertSame(600_500, app(\App\Ramp\RampOrders::class)->walletBalance($dennis));
+        $this->assertSame(0, app(Ledger::class)->account('3100')->fresh()->natural());
+        $j = \App\Models\LedgerJournal::where('type', 'owner_funds_to_wallet')->sole();
+        foreach (['from_journals', 'from_journals_detail', 'reason', 'requested_by', 'to_handle', 'to_phone', 'via', 'server_account', 'host', 'at_utc', 'at_nairobi', 'cloud9'] as $k) {
+            $this->assertArrayHasKey($k, $j->meta, $k);
+        }
+        $this->assertSame([$j1, $j2], $j->meta['from_journals']);
+        $this->assertSame('6005.00', $j->meta['cloud9']['current_balance']);
+        $this->assertSame('paid', RampOrder::where('user_id', $dennis->id)->sole()->status);
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+    }
 }

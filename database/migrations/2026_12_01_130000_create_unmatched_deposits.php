@@ -31,6 +31,7 @@ return new class extends Migration
             $t->string('reason', 300)->nullable();
             $t->foreignId('placed_by')->nullable();
             $t->timestamp('placed_at')->nullable();
+            $t->json('placed_meta')->nullable();         // who, where, when (Provenance)
             $t->timestamps();
             $t->unique(['rail', 'provider_reference']);
         });

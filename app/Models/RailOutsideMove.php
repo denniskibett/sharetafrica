@@ -9,6 +9,8 @@ class RailOutsideMove extends Model
 {
     protected $guarded = ['id'];
 
+    protected $casts = ['meta' => 'array'];
+
     /** What moves outside Sharet changed a rail account by (cents): in, less out and the charge it cost. */
     public static function net(string $code): int
     {

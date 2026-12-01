@@ -9,5 +9,5 @@ class UnmatchedDeposit extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['raw' => 'array', 'placed_at' => 'datetime'];
+    protected $casts = ['raw' => 'array', 'placed_at' => 'datetime', 'placed_meta' => 'array'];
 }

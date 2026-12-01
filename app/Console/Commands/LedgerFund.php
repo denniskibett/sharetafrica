@@ -68,7 +68,8 @@ class LedgerFund extends Command
                     $charge ? Ledger::debit($ledger->account($chargeAccount), $charge) : null, Ledger::credit($rail, $cents + $charge)]))
                 : [Ledger::debit($rail, $cents), Ledger::credit($ledger->account('3100'), $cents)];
             $journal = $ledger->post('fund:'.Str::uuid(), $this->option('withdraw') ? 'owner_withdrawal' : 'owner_funding', $legs,
-                ['memo' => $memo, 'created_by' => $this->option('by')]);
+                ['memo' => $memo, 'created_by' => $this->option('by'), 'meta' => \App\Support\Provenance::capture(($code === '1160' ? \App\Support\Provenance::cloud9() : [])
+                    + ['account' => $code, 'amount_cents' => $cents, 'charge_cents' => $charge ?: null, 'withdraw' => (bool) $this->option('withdraw'), 'note' => $this->option('note'), 'recorded_by_staff_id' => $this->option('by')])]);
         } catch (LedgerException $e) {
             $this->error($e->getMessage());
 

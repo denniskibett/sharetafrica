@@ -25,6 +25,7 @@ return new class extends Migration
             $t->string('reason', 300);
             $t->string('references', 200)->nullable();
             $t->foreignId('recorded_by')->nullable();
+            $t->json('meta')->nullable();       // who, where, when (Provenance), and the rails' balances at the time
             $t->timestamps();
         });
         DB::table('ledger_accounts')->whereIn('code', ['1160', '1110', '1120'])->update(['allow_negative' => true]);

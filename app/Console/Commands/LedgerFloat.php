@@ -75,7 +75,8 @@ class LedgerFloat extends Command
         if ($mixing) {
             $move = \App\Models\RailOutsideMove::create(['from_account' => $from, 'to_account' => $to, 'amount' => $cents, 'charge' => $charge,
                 'reason' => mb_substr($reason, 0, 300), 'references' => $this->option('note') ? mb_substr((string) $this->option('note'), 0, 200) : null,
-                'recorded_by' => $this->option('by')]);
+                'recorded_by' => $this->option('by'),
+                'meta' => \App\Support\Provenance::capture(\App\Support\Provenance::cloud9() + ['note' => $this->option('note'), 'recorded_by_staff_id' => $this->option('by')])]);
             \App\Integrations\RailFloat::forget();
             \Illuminate\Support\Facades\Log::warning('Funds moved between rails outside Sharet', ['move' => $move->id, 'from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge, 'reason' => $reason]);
             \App\Security\Lockdown::log('funds moved between rails outside sharet', ['move' => $move->id, 'from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge]);

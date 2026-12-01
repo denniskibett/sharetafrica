@@ -116,13 +116,14 @@ final class MoneyIn
                 $this->ledger->post($key, 'unmatched_placed', [Ledger::debit($suspense, $d->amount), Ledger::credit($railAccount, $d->amount)], ['memo' => $memo]);
                 [$from, $to] = $d->rail === 'cloud9' ? ['1120', '1160'] : ['1160', '1110'];
                 RailOutsideMove::create(['from_account' => $from, 'to_account' => $to, 'amount' => $d->amount, 'reason' => mb_substr($reason, 0, 300),
-                    'references' => mb_substr(trim(($d->receipt ?? '').' '.$d->provider_reference), 0, 200), 'recorded_by' => $by?->id]);
+                    'references' => mb_substr(trim(($d->receipt ?? '').' '.$d->provider_reference), 0, 200), 'recorded_by' => $by?->id,
+                    'meta' => \App\Support\Provenance::capture(['from_unmatched_deposit' => $d->id])]);
                 \App\Integrations\RailFloat::forget();
             } else {
                 $this->ledger->post($key, 'unmatched_placed', [Ledger::debit($suspense, $d->amount), Ledger::credit($this->ledger->account('3100'), $d->amount)], ['memo' => $memo]);
             }
             $d->forceFill(['status' => 'placed', 'placed_as' => $as, 'placed_user_id' => $customer?->id, 'reason' => mb_substr($reason, 0, 300),
-                'placed_by' => $by?->id, 'placed_at' => now()])->save();
+                'placed_by' => $by?->id, 'placed_at' => now(), 'placed_meta' => \App\Support\Provenance::capture(['placed_as' => $as, 'customer_id' => $customer?->id])])->save();
             \App\Security\Lockdown::log('money in placed', ['deposit' => $d->id, 'as' => $as, 'customer' => $customer?->id, 'cents' => $d->amount]);
 
             return $d;
