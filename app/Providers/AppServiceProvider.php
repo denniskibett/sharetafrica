@@ -18,6 +18,20 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Mail from queued jobs, the scheduler and commands uses the platform SMTP card too (web and API requests get it
+        // from ApplyIntegrations): no MAIL_* secrets in .env. Each job re-reads it, so a changed card needs no restart.
+        if ($this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
+            $apply = function () {
+                try {
+                    \App\Services\Integrations::applyMail();
+                } catch (\Throwable) {
+                    // no database yet (install, first migrate): mail keeps the defaults
+                }
+            };
+            $this->app->booted($apply);
+            \Illuminate\Support\Facades\Event::listen(\Illuminate\Queue\Events\JobProcessing::class, $apply);
+        }
+
         // Super admin bypasses every permission check
         Gate::before(function ($user, $ability) {
             if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {

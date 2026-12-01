@@ -109,7 +109,7 @@ return [
     'kenyasms' => [
         'name' => 'KenyaSMS',
         'category' => 'Messaging',
-        'description' => 'Every Sharet SMS: KenyaSMS on the SHARETENT account, sender SHARETENT. The only SMS provider (no fallback). The key saved here wins; KENYASMS_KEY in .env is only a fallback.',
+        'description' => 'Every Sharet SMS: KenyaSMS on the SHARETENT account, sender SHARETENT. The only SMS provider (no fallback). The key lives only here (never in .env): no key, no SMS.',
         'color' => '#0EA5E9',
         'logo' => 'images/integrations/kenyasms.png',
         'fields' => [
@@ -142,7 +142,7 @@ return [
         'description' => 'Claude reads ID photos as a second opinion for staff reviewing a verification. It never approves or rejects anyone. Photos go to Anthropic only when staff press "Read with Claude".',
         'color' => '#D97757',
         'fields' => [
-            'api_key' => ['label' => 'Anthropic API key', 'secret' => true, 'required' => true, 'help' => 'From console.anthropic.com › API keys. Replaces ANTHROPIC_API_KEY in .env while this is on.'],
+            'api_key' => ['label' => 'Anthropic API key', 'secret' => true, 'required' => true, 'help' => 'From console.anthropic.com › API keys. Kept only here, never in .env.env while this is on.'],
             'model' => ['label' => 'Model', 'placeholder' => 'claude-sonnet-5-5', 'help' => 'Leave blank for the default (ANTHROPIC_MODEL, else claude-sonnet-5-5).'],
         ],
     ],

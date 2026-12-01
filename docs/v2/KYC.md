@@ -39,6 +39,6 @@ edited, cut off or inconsistent. The result is kept under `kyc.assist` with who 
 - **It never decides.** Claude does not approve, reject, change the details on file or the level; it is not one of the
   automatic checks. Staff still press Approve or Reject (`Kyc::decide`).
 - **Photos go to Anthropic only when staff press the button.** Nothing is sent on upload.
-- **Settings:** Integrations › Claude (Anthropic), platform only (encrypted key; wins over `ANTHROPIC_API_KEY`), model
+- **Settings:** Integrations › Claude (Anthropic), platform only (encrypted key, never in .env), model
   from the card, else `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`). Off until a key is saved.
 - Tests: `tests/Feature/Integrations/ClaudeTest.php` (Anthropic faked with `Http::fake`).

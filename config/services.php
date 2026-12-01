@@ -35,17 +35,7 @@ return [
         ],
     ],
     
-    'google' => [
-        'analytics_id' => env('GOOGLE_ANALYTICS_ID'),
-    ],
 
-    'kenyasms' => [
-        'key' => env('KENYASMS_KEY'),
-        'url' => env('KENYASMS_URL', 'https://kenyasms.com/api/v1'),
-        'sender_id' => env('KENYASMS_SENDER_ID'),
-        'default_type' => env('KENYASMS_DEFAULT_TYPE', 'transactional'),
-        'sandbox' => env('KENYASMS_SANDBOX', false),
-    ],
 
     // Reads ID photos at verification (App\Integrations\Contracts\IdReader). "none" where tesseract isn't installed.
     'tesseract' => [
@@ -53,11 +43,10 @@ return [
         'path' => env('TESSERACT_PATH', 'tesseract'),
     ],
 
-    // Claude (Anthropic) for staff tools (App\Integrations\Claude). The key saved on the "Claude (Anthropic)" integration
-    // card wins over ANTHROPIC_API_KEY; the card's model wins over ANTHROPIC_MODEL.
+    // Claude (Anthropic) for staff tools (App\Integrations\Claude). The key is saved only on the "Claude (Anthropic)"
+    // integration card; the card's model wins over this default.
     'anthropic' => [
-        'key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+        'model' => 'claude-sonnet-5-5',
         'timeout' => (int) env('ANTHROPIC_TIMEOUT', 90),
     ],
 

@@ -57,7 +57,7 @@ class SharetGoLive extends Command
         $mailOk = ! in_array(config('mail.default'), ['log', 'array'], true) || filled($smtp?->credentials['host'] ?? null);
         $this->row('Email delivers', $mailOk, $smtp ? 'SMTP in Integrations ('.($smtp->last_test_ok ? 'last test OK' : 'not tested').')' : 'MAIL_MAILER='.config('mail.default'), 'Enter SMTP in Integrations → Email; then php artisan sharet:mail-test you@gmail.com (must land in the inbox)');
         $sms = Integration::whereNull('company_id')->where('provider', 'kenyasms')->first();
-        $this->row('SMS', filled(config('sms.kenyasms.api_key')) || filled($sms?->credentials['api_key'] ?? null), filled(config('sms.kenyasms.api_key')) || $sms ? 'Key set' : 'No key', 'Enter the KenyaSMS key in Integrations → KenyaSMS and press Test');
+        $this->row('SMS', filled($sms?->credentials['api_key'] ?? null), filled($sms?->credentials['api_key'] ?? null) ? 'Key set' : 'No key', 'Enter the KenyaSMS key in Integrations → KenyaSMS and press Test');
 
         // FX (fiat only): today's Safaricom reference rates recorded
         $missing = collect(config('fx.pairs'))->reject(function ($pair) {

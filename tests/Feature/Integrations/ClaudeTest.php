@@ -22,7 +22,7 @@ class ClaudeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.anthropic.key' => null, 'services.anthropic.model' => 'claude-sonnet-5-5']);
+        config(['services.anthropic.model' => 'claude-sonnet-5-5']);
     }
 
     private function admin(): User
@@ -66,12 +66,11 @@ class ClaudeTest extends TestCase
         return $user->fresh();
     }
 
-    public function test_the_card_key_wins_over_env_and_the_model_defaults_to_config(): void
+    public function test_the_key_comes_only_from_the_platform_card_and_the_model_defaults_to_config(): void
     {
+        config(['services.anthropic.key' => 'sk-ant-env']); // ignored: nothing comes from .env
         $this->assertFalse(Claude::enabled());
-
-        config(['services.anthropic.key' => 'sk-ant-env']);
-        $this->assertSame('sk-ant-env', Claude::apiKey());
+        $this->assertNull(Claude::apiKey());
         $this->assertSame('claude-sonnet-5-5', Claude::model());
 
         $card = $this->card();
@@ -80,12 +79,12 @@ class ClaudeTest extends TestCase
         $this->assertSame('claude-opus-5-5', Claude::model());
 
         $card->update(['enabled' => false]);
-        $this->assertSame('sk-ant-env', Claude::apiKey()); // off: back to .env
+        $this->assertNull(Claude::apiKey()); // off: no key at all
 
         // A company row never supplies the key: it is Sharet's
         $company = Company::create(['name' => 'Acme']);
         Integration::create(['company_id' => $company->id, 'provider' => 'claude', 'credentials' => ['api_key' => 'sk-ant-company'], 'enabled' => true]);
-        $this->assertSame('sk-ant-env', Claude::apiKey());
+        $this->assertNull(Claude::apiKey());
     }
 
     public function test_the_key_is_stored_encrypted_and_never_sent_back(): void

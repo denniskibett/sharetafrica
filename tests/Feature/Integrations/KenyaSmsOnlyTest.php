@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
-/** Every SMS runs on KenyaSMS with the SHARETENT account: no other provider, no fallback. */
+/** Every SMS runs on KenyaSMS with the SHARETENT account: no other provider, no fallback, the key only on its card. */
 class KenyaSmsOnlyTest extends TestCase
 {
     use RefreshDatabase;
@@ -21,15 +21,15 @@ class KenyaSmsOnlyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['sms.default' => 'kenyasms', 'sms.kenyasms.api_key' => 'ks_live_env', 'sms.kenyasms.base_url' => 'https://kenyasms.com/api/v1']);
+        Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
+            'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'SHARETENT']]);
     }
 
     public function test_sms_go_through_kenyasms_as_sharetent_with_the_card_key(): void
     {
         Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
-        // A card with its own key and another sender: the card's key wins over .env and the sender is always SHARETENT
-        Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
-            'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'OTHERNAME']]);
+        // Another sender typed on the card: the sender is always SHARETENT
+        Integration::where('provider', 'kenyasms')->first()->update(['credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'OTHERNAME']]);
 
         $this->assertTrue(Sms::send('254717492048', 'Hello', 'k1'));
         Http::assertSent(fn (Request $r) => $r->url() === 'https://kenyasms.com/api/v1/sms/send'
@@ -38,23 +38,13 @@ class KenyaSmsOnlyTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_the_card_key_alone_turns_sms_on_without_anything_in_env(): void
+    public function test_the_card_key_alone_turns_sms_on_and_env_is_never_read(): void
     {
-        config(['sms.kenyasms.api_key' => null, 'sms.default' => 'log']);
         Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
-        Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
-            'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'SHARETENT']]);
-
+        config(['sms.kenyasms.api_key' => 'ks_from_env', 'sms.default' => 'log']); // ignored: nothing comes from .env
+        $this->assertTrue(KenyaSms::ready());
         $this->assertTrue(Sms::send('254717492048', 'Hi'));
         Http::assertSent(fn (Request $r) => $r->header('Authorization')[0] === 'Bearer ks_card' && $r['sender_id'] === 'SHARETENT');
-        $this->assertTrue(KenyaSms::ready());
-    }
-
-    public function test_the_env_key_is_the_fallback_when_the_card_has_none(): void
-    {
-        Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
-        $this->assertTrue(Sms::send('254717492048', 'Hi'));
-        Http::assertSent(fn (Request $r) => $r->header('Authorization')[0] === 'Bearer ks_live_env');
     }
 
     public function test_a_failed_send_stays_failed_and_nothing_else_is_tried(): void
@@ -69,23 +59,20 @@ class KenyaSmsOnlyTest extends TestCase
         Http::assertNotSent(fn (Request $r) => ! str_starts_with($r->url(), 'https://kenyasms.com/'));
     }
 
-    public function test_nothing_is_sent_without_the_kenyasms_driver_and_key(): void
+    public function test_nothing_is_sent_without_a_key_on_the_card(): void
     {
         Http::fake();
-        config(['sms.kenyasms.api_key' => null]);
-        $this->assertFalse(Sms::send('254717492048', 'No key'));
-
-        config(['sms.kenyasms.api_key' => 'ks_live_env', 'sms.default' => 'africastalking']);
+        Integration::where('provider', 'kenyasms')->first()->update(['credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'sender_id' => 'SHARETENT']]);
+        config(['sms.kenyasms.api_key' => 'ks_from_env']);
         $this->assertFalse(KenyaSms::ready());
-        $this->assertFalse(Sms::send('254717492048', 'Wrong driver'));
+        $this->assertFalse(Sms::send('254717492048', 'No key'));
         Http::assertNothingSent();
     }
 
     public function test_test_sms_goes_to_the_test_number_from_platform_settings_only(): void
     {
         Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
-        Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
-            'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'SHARETENT']]);
+        // the platform card from setUp
         $admin = User::factory()->create(['onboarding_status' => 'active', 'phone' => '+254700000001']);
         $admin->assignRole(Role::findOrCreate('super_admin', 'web'));
 
