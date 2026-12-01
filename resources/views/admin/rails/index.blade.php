@@ -43,7 +43,9 @@
       <p class="text-xs text-gray-500">Test list: {{ $testList ? implode(', ', $testList) : 'empty (everyone)' }}</p>
     </div>
     <div class="divide-y divide-gray-100 dark:divide-gray-800">
-      @foreach ($movements as $movement => [$label, $what])
+      @foreach (\App\Models\RailRoute::GROUPS as $group => $members)
+        <p class="bg-gray-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/[0.03] dark:text-gray-400">{{ $group }}</p>
+      @foreach (array_intersect_key($movements, array_flip($members)) as $movement => [$label, $what])
         @php($route = $routes[$movement] ?? null)
         @php($change = $pending->firstWhere('movement', $movement))
         <div class="space-y-3 px-5 py-4">
@@ -58,8 +60,12 @@
                 <span class="text-gray-500">If refused: {{ $route->fallback ? \App\Models\RailRoute::RAILS[$route->fallback] : 'nothing else' }}</span>
                 <span class="text-gray-500">{{ \App\Models\RailRoute::AUDIENCES[$route->audience] }}</span>
                 <span class="text-xs text-gray-400">Approved by {{ $route->approver?->name ?? '—' }} · {{ $route->approved_at?->timezone('Africa/Nairobi')->format('j M, H:i') }}</span>
+              @elseif ($cloud9Default)
+                @php($backup = in_array($movement, ['collect', 'collect_business'], true) ? config('rails.collect_fallback') : config('rails.payout_fallback'))
+                <span class="inline-flex items-center gap-2 font-semibold text-gray-900 dark:text-white"><i class="h-2 w-2 rounded-full {{ $dot['cloud9'] ?? 'bg-gray-400' }}"></i>Cloud9 <span class="font-normal text-gray-500">(default)</span></span>
+                <span class="text-gray-500">If refused: {{ $backup ? (\App\Models\RailRoute::RAILS[$backup] ?? $backup) : 'nothing else' }}</span>
               @else
-                @php($legacyRail = $movement === 'collect' ? $legacy['collect'] : $legacy['payout'])
+                @php($legacyRail = in_array($movement, ['collect', 'collect_business'], true) ? $legacy['collect'] : $legacy['payout'])
                 <span class="text-gray-500">Not switched yet: settings file ({{ \App\Models\RailRoute::RAILS[$legacyRail] ?? $legacyRail }} for the test list, else {{ \App\Models\RailRoute::RAILS[config('rails.default')] ?? config('rails.default') }})</span>
               @endif
             </div>
@@ -94,6 +100,7 @@
             </form>
           </details>
         </div>
+      @endforeach
       @endforeach
     </div>
     <p class="border-t border-gray-100 px-5 py-3 text-xs text-gray-500 dark:border-gray-800">A fallback is only tried when the primary partner refuses before accepting (down, no float, a key problem). Money in by M-PESA prompt that Cloud9 can't take always goes to Sharet's own M-PESA paybill, unless a route here says otherwise (RAIL_COLLECT_FALLBACK). After a timeout nothing is resent: the first partner may still pay, so the payment is checked by its id instead.</p>
@@ -175,6 +182,20 @@
           </li>
         @empty
           <li class="py-6 text-center text-gray-500">No changes yet.</li>
+        @endforelse
+      </ul>
+
+      <h2 class="mt-6 text-lg font-semibold text-gray-800 dark:text-white/90">Funds moved between rails</h2>
+      <p class="mt-1 text-xs text-gray-500">Each rail's money is kept apart. A move between rails is refused without a reason, and every one is listed here.</p>
+      <ul class="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-800">
+        @forelse ($mixed as $j)
+          <li class="py-2.5">
+            <p class="text-gray-900 dark:text-white"><span class="mr-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Flagged</span><b class="font-semibold">{{ $j->meta['from_rail'] ?? '?' }} → {{ $j->meta['to_rail'] ?? '?' }}</b></p>
+            <p class="text-xs text-gray-500">{{ $j->memo }}</p>
+            <p class="text-xs text-gray-700 dark:text-gray-300">Reason: {{ $j->meta['reason'] ?? '—' }} · {{ \App\Models\User::find($j->created_by)?->name ?? 'server' }} · {{ $j->posted_at?->timezone('Africa/Nairobi')->format('j M, H:i') }}</p>
+          </li>
+        @empty
+          <li class="py-6 text-center text-gray-500">None. Cloud9 and the paybill have not been mixed.</li>
         @endforelse
       </ul>
     </div>

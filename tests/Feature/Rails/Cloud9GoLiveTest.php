@@ -234,11 +234,11 @@ class Cloud9GoLiveTest extends TestCase
         $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '20,000'])->assertSuccessful();
 
         // Cloud9 → the paybill's payout float: 10,000 arrived, Cloud9 charged 57 on top
-        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '10,000', '--charge' => '57', '--note' => 'ref X'])->assertSuccessful();
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '10,000', '--charge' => '57', '--note' => 'ref X', '--reason' => 'Paybill float for the pilot'])->assertSuccessful();
         $this->assertSame([1_994_300 - 1_000_000, 1_000_000, 5_700], [$ledger->account('1160')->fresh()->natural(), $ledger->account('1120')->fresh()->natural(), $ledger->account('5130')->fresh()->natural()]);
 
         // and back: the paybill sends 5,000, M-PESA charged 33
-        $this->artisan('ledger:float', ['from' => '1120', 'to' => '1160', 'amount' => '5,000', '--charge' => '33'])->assertSuccessful();
+        $this->artisan('ledger:float', ['from' => '1120', 'to' => '1160', 'amount' => '5,000', '--charge' => '33', '--reason' => 'Back to Cloud9 after the pilot'])->assertSuccessful();
         $this->assertSame([496_700, 3_300], [$ledger->account('1120')->fresh()->natural(), $ledger->account('5100')->fresh()->natural()]);
 
         // owner takes 1,000 back out to their own wallet, Cloud9 charged 15
@@ -248,7 +248,7 @@ class Cloud9GoLiveTest extends TestCase
         $this->assertSame(1_900_000, $ledger->account('3100')->fresh()->natural());
 
         $this->artisan('ledger:float', ['from' => '1160', 'to' => '1160', 'amount' => '1'])->assertFailed();
-        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '1', '--charge' => '1', '--charge-account' => '2900'])->assertFailed();
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '1', '--charge' => '1', '--charge-account' => '2900', '--reason' => 'a long enough reason'])->assertFailed();
         $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
     }
 
@@ -304,5 +304,45 @@ class Cloud9GoLiveTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('super_admin');
         $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Personal money in')->assertSee('Business money in');
+    }
+
+    public function test_moving_money_between_rails_is_refused_without_a_reason_and_flagged_with_one(): void
+    {
+        $this->cloud9Holds('20000.00');
+        $ledger = app(Ledger::class);
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '20,000'])->assertSuccessful();
+
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '5,000'])->assertFailed();
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '5,000', '--reason' => 'short'])->assertFailed();
+        $this->assertSame(2_000_000, $ledger->account('1160')->fresh()->natural());   // nothing moved
+
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '5,000', '--reason' => 'Paybill float for personal payouts'])->assertSuccessful();
+        $j = \App\Models\LedgerJournal::where('type', 'float_move')->latest('id')->first();
+        $this->assertTrue($j->meta['mixed']);
+        $this->assertSame(['Cloud9', 'M-PESA paybill', 'Paybill float for personal payouts'], [$j->meta['from_rail'], $j->meta['to_rail'], $j->meta['reason']]);
+        $this->assertStringStartsWith('FUNDS MIXED', $j->memo);
+
+        // Inside one rail (the paybill's working → utility) is not mixing: no reason needed, not flagged
+        $this->artisan('ledger:float', ['from' => '1120', 'to' => '1110', 'amount' => '1,000'])->assertSuccessful();
+        $this->assertNull(\App\Models\LedgerJournal::where('type', 'float_move')->latest('id')->first()->meta['mixed'] ?? null);
+
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Funds moved between rails')->assertSee('Paybill float for personal payouts');
+    }
+
+    public function test_the_paybill_is_off_as_a_backup_so_cloud9_carries_everything(): void
+    {
+        $this->assertNull(config('rails.collect_fallback'));
+        $this->assertNull(config('rails.payout_fallback'));
+        $rails = app(\App\Integrations\Rails::class);
+        $req = RailRequest::create(['rail' => 'cloud9', 'kind' => 'collect', 'reference' => 'r-fb', 'amount' => 5000, 'currency' => 'KES', 'party' => '254712345678', 'status' => 'failed', 'meta' => []]);
+        $this->assertNull($rails->fallbackFor($req, User::factory()->create(['name' => 'Jane Wanjiru'])));
+
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Personal wallets')->assertSee('Business wallets')->assertSee('(default)', false)->assertSee('nothing else');
     }
 }

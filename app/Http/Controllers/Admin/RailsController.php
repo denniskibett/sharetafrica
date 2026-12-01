@@ -34,6 +34,8 @@ class RailsController extends Controller
         return view('admin.rails.index', [
             'routes' => $routes,
             'movements' => RailRoute::MOVEMENTS,
+            'cloud9Default' => app(\App\Integrations\Rails::class)->cloud9(),
+            'mixed' => \App\Models\LedgerJournal::where('type', 'float_move')->where('meta->mixed', true)->latest('id')->limit(10)->get(),
             'rails' => $this->choosable(),
             'pending' => RailRouteChange::with('proposer:id,name')->where('status', 'pending')->latest()->get(),
             'history' => RailRouteChange::with(['proposer:id,name', 'decider:id,name'])->where('status', '!=', 'pending')->latest('decided_at')->limit(10)->get(),

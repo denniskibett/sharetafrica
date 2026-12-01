@@ -202,7 +202,7 @@ class Cloud9RailTest extends TestCase
         $checker->assignRole('super_admin');
 
         $this->actingAs(User::factory()->create())->get('/admin/rails')->assertForbidden();
-        $this->actingAs($maker)->get('/admin/rails')->assertOk()->assertSee('Send to an M-PESA number')->assertSee(route('rails.cloud9.callback'));
+        $this->actingAs($maker)->get('/admin/rails')->assertOk()->assertSee('Personal money out · to a phone')->assertSee(route('rails.cloud9.callback'));
 
         $this->post('/admin/rails/changes', ['movement' => 'payout_phone', 'rail' => 'cloud9', 'fallback' => 'cloud9', 'audience' => 'named', 'reason' => 'x'])->assertSessionHasErrors('fallback');
         $this->post('/admin/rails/changes', ['movement' => 'payout_phone', 'rail' => 'cloud9', 'audience' => 'named', 'reason' => 'Sandbox tests passed'])->assertSessionHasNoErrors();
@@ -244,8 +244,10 @@ class Cloud9RailTest extends TestCase
         $this->actingAs($admin)->post('/admin/rails/test', ['check' => 'payout'])->assertSessionHasErrors('check');
     }
 
-    public function test_money_in_cloud9_refuses_goes_to_sharets_own_mpesa_paybill_by_default(): void
+    public function test_money_in_cloud9_refuses_goes_to_sharets_own_mpesa_paybill_when_that_backup_is_on(): void
     {
+        $this->assertNull(config('rails.collect_fallback'));   // off by default since 1 Dec: Cloud9 carries everything
+        config(['rails.collect_fallback' => 'daraja']);         // RAIL_COLLECT_FALLBACK=daraja brings the paybill back
         $this->route('collect', 'cloud9');   // no fallback set on Payment rails
         Integration::create(['company_id' => null, 'provider' => 'mpesa_sandbox', 'enabled' => true, 'credentials' => [
             'consumer_key' => 'ck', 'consumer_secret' => 'cs', 'shortcode' => '174379', 'passkey' => 'pk']]);
