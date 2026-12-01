@@ -251,4 +251,33 @@ class Cloud9GoLiveTest extends TestCase
         $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '1', '--charge' => '1', '--charge-account' => '2900'])->assertFailed();
         $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
     }
+
+    public function test_customers_get_sharet_and_network_references_and_never_the_rail_id(): void
+    {
+        Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
+            'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks', 'sender_id' => 'SHARETENT']]);
+        Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
+        $u = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $make = function (string $receipt, string $railId, ?string $network) use ($u) {
+            $req = RailRequest::create(['rail' => 'cloud9', 'kind' => 'payout', 'reference' => 'r-'.$railId, 'provider_reference' => $railId, 'receipt' => $receipt,
+                'amount' => 10000, 'currency' => 'KES', 'party' => '254722000000', 'status' => 'succeeded', 'meta' => array_filter(['network' => $network])]);
+
+            return RampOrder::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $u->id, 'rail' => 'cloud9', 'destination_type' => 'phone', 'destination' => ['phone' => '254722000000'],
+                'payer_phone' => '254712345678', 'funding' => 'wallet', 'amount' => 10000, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => 10000, 'currency' => 'KES', 'status' => 'paid',
+                'quote_expires_at' => now(), 'payout_request_id' => $req->id, 'timeline' => []]);
+        };
+
+        // M-PESA gave its receipt: the SMS carries Sharet's reference and M-PESA's, never Cloud9's id
+        $o = $make('NLJ7RT61SV', 'QRJ8Q7W7', 'M-PESA');
+        \App\Support\CustomerMessages::order($o);
+        Http::assertSent(fn (Request $r) => str_contains($r['message'], 'Ref '.$o->sharetReference().' · M-PESA NLJ7RT61SV') && ! str_contains($r['message'], 'QRJ8Q7W7'));
+        $this->assertSame('NLJ7RT61SV', $o->reference());
+
+        // No network receipt (the rail's id stood in): only Sharet's reference goes out
+        $o2 = $make('6MJLDYW8', '6MJLDYW8', null);
+        \App\Support\CustomerMessages::order($o2);
+        Http::assertSent(fn (Request $r) => str_contains($r['message'], 'Ref '.$o2->sharetReference().'.') && ! str_contains($r['message'], '6MJLDYW8'));
+        $this->assertSame($o2->sharetReference(), $o2->reference());
+        $this->assertNull($o2->networkReference());
+    }
 }

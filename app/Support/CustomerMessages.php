@@ -20,13 +20,16 @@ final class CustomerMessages
     {
         $p = $o->present();
         $total = 'KES '.Money::format($o->total);
-        $ref = $o->reference();
+        // Both references the customer can quote: Sharet's, and the network's own (M-PESA receipt, bank, card). The
+        // rail's internal id (Cloud9's) never goes out: staff see it on Payment rails › Activity.
+        $net = $o->networkReference();
+        $ref = $o->sharetReference().($net ? ' · '.$net['network'].' '.$net['ref'] : '');
 
         $text = match ($o->status) {
             'collecting' => "Sharet: approve {$total} on the M-PESA prompt on your phone"
                 .($p['top_up'] ? ' to add money to your wallet' : ' to pay '.$o->recipient()).". Ref {$o->sharetReference()}. Didn't ask for it? Ignore the prompt.",
             'paid' => match (true) {
-                $p['top_up'] => 'Sharet: KES '.Money::format($o->amount)." added to your wallet. M-PESA {$ref}.",
+                $p['top_up'] => 'Sharet: KES '.Money::format($o->amount)." added to your wallet. Ref {$ref}.",
                 $p['transfer'] => "Sharet: {$total} sent to {$o->recipient()}. Ref {$ref}.",
                 default => 'Sharet: KES '.Money::format($o->amount)." sent to {$o->recipient()}. Total {$total} incl. fees. Ref {$ref}.",
             },
