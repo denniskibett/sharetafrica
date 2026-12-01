@@ -59,6 +59,8 @@ return [
     // to it by themselves. The sys admin switches the backup on or off on Payment rails (System setting rails.backup);
     // payouts use the paybill only once it has its initiator and security credential. A route's own fallback wins.
     'collect_fallback' => env('RAIL_COLLECT_FALLBACK', 'daraja'),
+    // Sharet's own paybills: money arriving from one of them is a move between Sharet's rails, not a customer's
+    'own_paybills' => array_filter(array_map('trim', explode(',', (string) env('SHARET_PAYBILLS', '4339173')))),
     'payout_fallback' => env('RAIL_PAYOUT_FALLBACK', 'daraja'),
 
     // Where Cloud9 sends webhooks. Empty = this site's own /rails/cloud9/callback. A laptop copy sets the live URL here

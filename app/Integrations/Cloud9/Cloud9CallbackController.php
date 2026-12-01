@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
  */
 class Cloud9CallbackController
 {
-    public function __invoke(Request $request, RampOrders $orders, Cloud9Rail $rail): JsonResponse
+    public function __invoke(Request $request, RampOrders $orders, Cloud9Rail $rail, \App\Ramp\MoneyIn $in): JsonResponse
     {
         $event = strtoupper((string) $request->input('event_type'));
         $c = (array) Integrations::credentials('cloud9');
@@ -84,9 +84,30 @@ class Cloud9CallbackController
             }
         }
         if (! $req) {
-            // A paybill deposit straight to Sharet's Cloud9 account number, or a payment we don't know: reconciliation
-            // finds it on the statement and staff place it (credit a customer or park in suspense)
-            report(new \RuntimeException('Cloud9 '.$event.' for an unknown id '.$request->input('id')));
+            // Money in nobody's Sharet payment: a deposit straight to Sharet's own Cloud9 account (e.g. from Sharet's paybill),
+            // or to an account number nobody has. Only what Cloud9 itself confirms is registered: booked into Cloud9 and
+            // suspense, and queued for staff to place (MoneyIn). Anything else unknown: reconciliation finds it.
+            $deposit = null;
+            if ($kind === 'collect' && filled($request->input('id'))) {
+                try {
+                    $res = $rail->http()->get('payin/deposits/'.$request->input('id').'/');
+                    $deposit = $res->successful() ? $res->json() : null;
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+            if ($deposit && strtoupper((string) ($deposit['status'] ?? '')) === 'SUCCESS') {
+                $net = (int) round(((float) ($deposit['net_amount'] ?? $deposit['amount'] ?? 0)) * 100);
+                $net > 0 && $in->unmatched('cloud9', (string) $deposit['id'], $net, [
+                    'receipt' => $deposit['provider_reference'] ?? null,
+                    'payer' => trim(($deposit['narration'] ?? '').' '.($deposit['phone_number'] ?? '')),
+                    'account_reference' => (string) ($deposit['paybill_account']['account'] ?? $deposit['reference'] ?? ''),
+                    'why' => filled($deposit['paybill_account']['account'] ?? null) ? 'Paid to an account number no Sharet account has' : "Paid to Sharet's own Cloud9 account",
+                    'raw' => $deposit,
+                ]);
+            } else {
+                report(new \RuntimeException('Cloud9 '.$event.' for an unknown id '.$request->input('id')));
+            }
 
             return response()->json(['ok' => true]);
         }

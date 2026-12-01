@@ -58,6 +58,41 @@
         </form>
       </div>
     @endforeach
+    <div class="flex flex-col gap-3 border-b border-gray-100 px-5 py-4 lg:flex-row lg:items-center dark:border-gray-800">
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold text-gray-900 dark:text-white">Direct payments to Sharet's paybill (C2B)
+          <span class="ml-1 rounded-full px-2 py-0.5 text-xs font-medium {{ $c2b['on'] ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' }}">{{ $c2b['on'] ? 'On' : 'Paused' }}</span></p>
+        <p class="text-sm text-gray-500 dark:text-gray-400">{{ $c2b['on'] ? 'Money paid from the M-PESA menu is credited to the wallet its account number names (phone, Sharet ID or @name); anything else waits below.' : 'Paused until Sharet has one account with Safaricom: every payment made straight to the paybill waits below for staff to place.' }}</p>
+        @if ($c2b['last'])<p class="text-xs text-gray-400">Switched {{ $c2b['last']['state'] }} by {{ $c2b['last']['by'] }} · {{ \Carbon\Carbon::parse($c2b['last']['at'])->timezone('Africa/Nairobi')->format('j M, H:i') }} · {{ $c2b['last']['reason'] }}</p>@endif
+      </div>
+      <form method="POST" action="{{ route('admin.rails.backup') }}" class="flex flex-wrap items-center gap-2">
+        @csrf<input type="hidden" name="direction" value="c2b"><input type="hidden" name="state" value="{{ $c2b['on'] ? 'off' : 'on' }}">
+        <input name="reason" required minlength="10" maxlength="300" placeholder="Why" aria-label="Why" class="{{ $select }} w-56">
+        <button class="{{ $soft }}"><x-heroicon-o-lock-closed class="h-4 w-4" /> {{ $c2b['on'] ? 'Pause' : 'Switch on' }}</button>
+      </form>
+    </div>
+    <div class="border-b border-gray-100 px-5 py-4 dark:border-gray-800">
+      <p class="text-sm font-semibold text-gray-900 dark:text-white">Money in waiting to be placed <span class="font-normal text-gray-500">· {{ $waiting->count() }}</span></p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">Paid to Sharet's paybill or Cloud9 wallet outside a Sharet payment. Already in the books (suspense), never spendable until placed with a reason.</p>
+      <div class="mt-3 space-y-3">
+        @forelse ($waiting as $w)
+          <form method="POST" action="{{ route('admin.rails.place', $w) }}" class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+            @csrf
+            <p class="text-sm text-gray-900 dark:text-white"><b class="font-semibold">{{ \App\Ramp\MoneyIn::label($w) }}</b> · {{ $w->payer ?: 'unknown payer' }}{{ $w->receipt ? ' · M-PESA '.$w->receipt : '' }}{{ $w->account_reference ? ' · account '.$w->account_reference : '' }}
+              @if ($w->suggested === 'rail_move')<span class="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">From Sharet's own paybill</span>@endif</p>
+            <p class="text-xs text-gray-500">{{ $w->why_unmatched }} · {{ $w->created_at->timezone('Africa/Nairobi')->format('j M, H:i') }} · {{ $w->provider_reference }}</p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <select name="as" class="{{ $select }}" aria-label="Place as">@foreach (\App\Ramp\MoneyIn::PLACE_AS as $k => $label)<option value="{{ $k }}" @selected(($w->suggested ?? 'customer') === $k)>{{ $label }}</option>@endforeach</select>
+              <input name="customer" placeholder="Phone, Sharet ID or @name" aria-label="Customer" class="{{ $select }} w-48">
+              <input name="reason" required minlength="10" maxlength="300" placeholder="Why" aria-label="Why" class="{{ $select }} w-56">
+              <button class="{{ $soft }}"><x-heroicon-o-lock-closed class="h-4 w-4" /> Place</button>
+            </div>
+          </form>
+        @empty
+          <p class="text-sm text-gray-500">Nothing waiting.</p>
+        @endforelse
+      </div>
+    </div>
     <div class="divide-y divide-gray-100 dark:divide-gray-800">
       @foreach (\App\Models\RailRoute::GROUPS as $group => $members)
         <p class="bg-gray-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/[0.03] dark:text-gray-400">{{ $group }}</p>

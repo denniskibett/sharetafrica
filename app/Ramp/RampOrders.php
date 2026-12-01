@@ -232,28 +232,28 @@ class RampOrders
      * Money paid to a person's own account number from the M-PESA menu (a Cloud9 paybill deposit we did not ask for).
      * Booked as a top-up: the customer pays the payment charge. Idempotent by the deposit id.
      */
-    public function creditPaybill(User $user, array $deposit, RailResult $result): ?RampOrder
+    public function creditPaybill(User $user, array $deposit, RailResult $result, string $rail = 'cloud9', string $how = 'Paid to your account number from M-PESA'): ?RampOrder
     {
         $id = (string) ($deposit['id'] ?? '');
         if ($id === '' || $result->status !== 'succeeded') {
             return null;
         }
-        $req = DB::transaction(function () use ($user, $deposit, $id) {
-            if (RailRequest::where('rail', 'cloud9')->where('kind', 'collect')->where('provider_reference', $id)->lockForUpdate()->exists()) {
+        $req = DB::transaction(function () use ($user, $deposit, $id, $rail, $how) {
+            if (RailRequest::where('rail', $rail)->where('kind', 'collect')->where('provider_reference', $id)->lockForUpdate()->exists()) {
                 return null;
             }
             $cents = (int) round(((float) ($deposit['amount'] ?? 0)) * 100);
             $from = trim((string) ($deposit['narration'] ?? '')) ?: (string) ($deposit['phone_number'] ?? 'M-PESA');
             $o = RampOrder::create([
-                'uuid' => (string) Str::uuid(), 'user_id' => $user->id, 'rail' => 'cloud9', 'destination_type' => 'wallet',
+                'uuid' => (string) Str::uuid(), 'user_id' => $user->id, 'rail' => $rail, 'destination_type' => 'wallet',
                 'destination' => ['wallet' => 'Sharet wallet', 'via' => 'account_number', 'from' => mb_substr($from, 0, 80)],
                 'payer_phone' => (string) ($deposit['phone_number'] ?? ''), 'funding' => 'mpesa',
                 'amount' => $cents, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => $cents, 'currency' => config('ledger.currency'),
                 'status' => 'collecting', 'quote_expires_at' => now(),
-                'timeline' => [$this->event('Paid to your account number from M-PESA · '.mb_substr($from, 0, 80))],
+                'timeline' => [$this->event($how.' · '.mb_substr($from, 0, 80))],
             ]);
             $req = RailRequest::create([
-                'rail' => 'cloud9', 'kind' => 'collect', 'reference' => "ramp:{$o->uuid}:collect", 'amount' => $cents, 'currency' => $o->currency,
+                'rail' => $rail, 'kind' => 'collect', 'reference' => "ramp:{$o->uuid}:collect", 'amount' => $cents, 'currency' => $o->currency,
                 'party' => $o->payer_phone, 'status' => 'pending', 'provider_reference' => $id,
                 'meta' => ['role' => 'collect', 'order' => $o->uuid, 'destination_type' => 'phone', 'destination' => null, 'method' => 'account_number',
                     'callbacks' => [['at' => now()->toIso8601String(), 'body' => $deposit]]],

@@ -92,6 +92,12 @@ class Rails
         return (bool) \App\Models\System::settings()->setting('rails.backup_'.$direction, $direction === 'in');
     }
 
+    /** Money paid straight to Sharet's paybill (C2B) credited automatically: paused until switched on (you decided, 1 Dec). */
+    public static function c2bOn(): bool
+    {
+        return (bool) \App\Models\System::settings()->setting('rails.c2b', false);
+    }
+
     /** Whether Sharet's paybill can take this kind of payment: money in needs its keys, money out also the initiator and credential. */
     public static function paybillReady(string $kind): bool
     {

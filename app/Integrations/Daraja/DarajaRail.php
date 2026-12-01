@@ -167,7 +167,7 @@ class DarajaRail implements PaymentRail
     }
 
     /** @return array{0: array, 1: string} credentials and API base URL */
-    private function connection(): array
+    public function connection(): array
     {
         [$row, $mode] = Integrations::mpesa();
         $c = (array) $row?->credentials;
@@ -178,7 +178,7 @@ class DarajaRail implements PaymentRail
         return [$c, $mode === 'live' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke'];
     }
 
-    private function http(string $base): \Illuminate\Http\Client\PendingRequest
+    public function http(string $base): \Illuminate\Http\Client\PendingRequest
     {
         [$c] = $this->connection();
         $token = Cache::remember('daraja:token:'.md5($base.$c['consumer_key']), now()->addMinutes(50), fn () => Http::timeout(20)
