@@ -212,4 +212,18 @@ class Cloud9GoLiveTest extends TestCase
         $this->assertStringContainsString('saved on another server', $card['last_test_message']);
         $this->assertNull(\App\Services\Integrations::credentials('kenyasms'));
     }
+
+    public function test_on_live_the_page_offers_only_read_only_checks(): void
+    {
+        $row = Integration::where('provider', 'cloud9')->first();
+        $row->credentials = ['environment' => 'live'] + $row->credentials;
+        $row->save();
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Live checks')->assertDontSee('M-PESA prompt · KES 20')->assertDontSee('Send · KES 10');
+        $this->post('/admin/rails/test', ['check' => 'payout'])->assertSessionHasErrors('check');
+        Http::fake(['https://wallets.cloud9.money/api/v1/payout/payouts/ABC/' => Http::response(['id' => 'ABC', 'status' => 'SUCCESS'])]);
+        $this->post('/admin/rails/test', ['check' => 'status', 'kind' => 'payout', 'id' => 'ABC'])->assertSessionHasNoErrors();
+    }
 }

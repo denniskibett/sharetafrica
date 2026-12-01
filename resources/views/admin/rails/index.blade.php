@@ -139,9 +139,14 @@
         </div>
       @endif
       <div class="border-t border-gray-100 pt-4 dark:border-gray-800">
-        <p class="text-sm font-semibold text-gray-900 dark:text-white">Sandbox checks <span class="font-normal text-gray-500">(no real money; payments go to your own number)</span></p>
+        @php($live = $cloud9['environment'] === 'live')
+        @if ($live)
+          <p class="text-sm font-semibold text-gray-900 dark:text-white">Live checks <span class="font-normal text-gray-500">(read-only: nothing is sent)</span></p>
+        @else
+          <p class="text-sm font-semibold text-gray-900 dark:text-white">Sandbox checks <span class="font-normal text-gray-500">(no real money; payments go to your own number)</span></p>
+        @endif
         <div class="mt-3 flex flex-wrap gap-2">
-          @foreach (['wallets' => 'Read wallets', 'prompt' => 'M-PESA prompt · KES 20', 'payout' => 'Send · KES 10'] as $check => $label)
+          @foreach ($live ? ['wallets' => 'Read wallets'] : ['wallets' => 'Read wallets', 'prompt' => 'M-PESA prompt · KES 20', 'payout' => 'Send · KES 10'] as $check => $label)
             <form method="POST" action="{{ route('admin.rails.test') }}">@csrf<input type="hidden" name="check" value="{{ $check }}"><button class="{{ $soft }}" @disabled(! $cloud9['connected'])><x-heroicon-o-play class="h-4 w-4" /> {{ $label }}</button></form>
           @endforeach
         </div>
