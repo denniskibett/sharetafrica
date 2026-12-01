@@ -71,3 +71,21 @@ Safaricom cuts the account at 12 characters, so `STK-SHUK7Q2M`) and "Sharet"; fa
 To put every payment on Cloud9: enter the live key and the two callback secrets, have Cloud9 allow-list the server
 address, then approve a route to Cloud9 with "Everyone" for each kind of payment.
 
+
+## Money at the edges: what books itself and what is recorded once (1 Dec 2026)
+
+Each rail has its own accounts (Cloud9 1160; Sharet's M-PESA paybill 1110 collections, 1120 payout float), and every
+payment is booked to the rail that actually moved it. Switching rails (Payment rails, or the fallback when Cloud9
+refuses) changes only new payments; anything already on a rail finishes there, so each rail's books match its own
+statement and its nightly reconciliation.
+
+| Money | How it reaches the books | The charge |
+|---|---|---|
+| Customer money in (prompt, account number, card) | Automatically, from the rail's webhook, re-read by id | Kept by the rail before crediting: booked to 5130 (or the customer pays it on a top-up) |
+| Payouts, refunds, settlements, batches | Automatically, from the rail's webhook | Taken by the rail on top: booked to 5130, out of the Sharet fee shown |
+| Owner funding (e.g. from the owner's own Cloud9 wallet) | **Once, by hand:** Payment rails › Record money put into Cloud9, or `ledger:fund 1160 <amount>` (never more than Cloud9 holds). Cloud9 sends no webhook for a wallet-to-wallet transfer, and unexplained money may be a customer's, so it is never booked as owner funds on its own | Record what arrived |
+| Owner money taken back out | Once: `ledger:fund 1160 <amount> --withdraw --charge=<charge>` | Booked to 5130 (M-PESA: 5100); the rail drops by amount + charge |
+| Moving float between rails (Cloud9 ↔ paybill) | Once, after doing it on the rails' dashboards: `ledger:float <from> <to> <arrived> --charge=<charge> --note="refs"` | Booked to the sender's charge account (Cloud9 5130, M-PESA 5100, bank 5110); the sender drops by arrived + charge |
+
+`cloud9:watch` (every 10 minutes) compares Cloud9's balance with 1160 and alerts on a gap seen twice, so anything
+missed here shows within minutes, not at the nightly reconciliation.

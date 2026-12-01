@@ -14,12 +14,13 @@ use Illuminate\Support\Str;
  * Records Sharet's own money put into a rail account (owner funds, 3100 → the rail), e.g. the KES you fund the Cloud9
  * wallet with so payouts can leave before customers have paid anything in. Payouts reserve against the rail's balance
  * in the books, so until this is recorded every payout says "float is low".
- * --withdraw records the opposite: owner funds taken back out of the rail.
+ * --withdraw records the opposite: owner funds taken back out of the rail; amount = what the owner received, and
+ * --charge = what the rail charged on top (booked as Sharet's cost: Cloud9 5130, M-PESA 5100), so the rail drops by both.
  * For Cloud9 (1160) the books may never show more than Cloud9 itself holds: the live balance is read first.
  */
 class LedgerFund extends Command
 {
-    protected $signature = 'ledger:fund {account : rail account code, e.g. 1160} {amount : e.g. 50,000} {--note= : where and how the money was sent} {--by= : staff user id} {--withdraw : owner funds taken back out} {--force : skip the Cloud9 balance check}';
+    protected $signature = 'ledger:fund {account : rail account code, e.g. 1160} {amount : e.g. 50,000} {--note= : where and how the money was sent} {--by= : staff user id} {--withdraw : owner funds taken back out} {--charge=0 : with --withdraw, what the rail charged on top} {--force : skip the Cloud9 balance check}';
 
     protected $description = 'Record owner funds put into (or taken out of) a rail account, e.g. funding the Cloud9 wallet';
 
@@ -38,7 +39,9 @@ class LedgerFund extends Command
             return self::FAILURE;
         }
         $rail = $ledger->account($code);
-        $after = $rail->fresh()->natural() + ($this->option('withdraw') ? -$cents : $cents);
+        $charge = $this->option('withdraw') ? Money::cents((string) ($this->option('charge') ?: '0')) : 0;
+        $chargeAccount = LedgerFloat::CHARGE_ACCOUNTS[$code] ?? '5130';
+        $after = $rail->fresh()->natural() + ($this->option('withdraw') ? -($cents + $charge) : $cents);
 
         if ($code === '1160' && ! $this->option('withdraw') && ! $this->option('force')) {
             try {
@@ -58,10 +61,11 @@ class LedgerFund extends Command
             }
         }
 
-        $memo = ($this->option('withdraw') ? 'Owner funds taken out of ' : 'Owner funds into ').$code.($this->option('note') ? ' · '.$this->option('note') : '');
+        $memo = ($this->option('withdraw') ? 'Owner funds taken out of ' : 'Owner funds into ').$code.($charge ? ' · charge KES '.Money::format($charge).' ('.$chargeAccount.')' : '').($this->option('note') ? ' · '.$this->option('note') : '');
         try {
             $legs = $this->option('withdraw')
-                ? [Ledger::debit($ledger->account('3100'), $cents), Ledger::credit($rail, $cents)]
+                ? array_values(array_filter([Ledger::debit($ledger->account('3100'), $cents),
+                    $charge ? Ledger::debit($ledger->account($chargeAccount), $charge) : null, Ledger::credit($rail, $cents + $charge)]))
                 : [Ledger::debit($rail, $cents), Ledger::credit($ledger->account('3100'), $cents)];
             $journal = $ledger->post('fund:'.Str::uuid(), $this->option('withdraw') ? 'owner_withdrawal' : 'owner_funding', $legs,
                 ['memo' => $memo, 'created_by' => $this->option('by')]);

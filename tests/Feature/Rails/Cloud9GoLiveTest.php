@@ -226,4 +226,29 @@ class Cloud9GoLiveTest extends TestCase
         Http::fake(['https://wallets.cloud9.money/api/v1/payout/payouts/ABC/' => Http::response(['id' => 'ABC', 'status' => 'SUCCESS'])]);
         $this->post('/admin/rails/test', ['check' => 'status', 'kind' => 'payout', 'id' => 'ABC'])->assertSessionHasNoErrors();
     }
+
+    public function test_moves_between_rails_and_owner_withdrawals_book_the_charge_they_cost(): void
+    {
+        $this->cloud9Holds('20000.00');
+        $ledger = app(Ledger::class);
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '20,000'])->assertSuccessful();
+
+        // Cloud9 → the paybill's payout float: 10,000 arrived, Cloud9 charged 57 on top
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '10,000', '--charge' => '57', '--note' => 'ref X'])->assertSuccessful();
+        $this->assertSame([1_994_300 - 1_000_000, 1_000_000, 5_700], [$ledger->account('1160')->fresh()->natural(), $ledger->account('1120')->fresh()->natural(), $ledger->account('5130')->fresh()->natural()]);
+
+        // and back: the paybill sends 5,000, M-PESA charged 33
+        $this->artisan('ledger:float', ['from' => '1120', 'to' => '1160', 'amount' => '5,000', '--charge' => '33'])->assertSuccessful();
+        $this->assertSame([496_700, 3_300], [$ledger->account('1120')->fresh()->natural(), $ledger->account('5100')->fresh()->natural()]);
+
+        // owner takes 1,000 back out to their own wallet, Cloud9 charged 15
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '1,000', '--withdraw' => true, '--charge' => '15'])->assertSuccessful();
+        $this->assertSame(1_494_300 - 101_500, $ledger->account('1160')->fresh()->natural());
+        $this->assertSame(7_200, $ledger->account('5130')->fresh()->natural());
+        $this->assertSame(1_900_000, $ledger->account('3100')->fresh()->natural());
+
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1160', 'amount' => '1'])->assertFailed();
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '1', '--charge' => '1', '--charge-account' => '2900'])->assertFailed();
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+    }
 }
