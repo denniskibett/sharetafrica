@@ -19,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(\App\Http\Middleware\SecurityHeaders::class); // every response, API and errors included
         // Analytics beacons are anonymous and carry no state change worth forging
         $middleware->validateCsrfTokens(except: ['t']);
+        // Payment webhooks (Cloud9, M-PESA) still land while the site is in maintenance (deploys, a restore): a 503
+        // makes the partner retry only a few times, then the outcome waits for a status check
+        $middleware->preventRequestsDuringMaintenance(except: ['rails/*']);
 
         // Spatie Permission middleware aliases
         $middleware->alias([
