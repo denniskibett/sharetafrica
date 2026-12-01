@@ -18,8 +18,9 @@ use Illuminate\Support\Str;
  * as Sharet's cost (Cloud9 sending: 5130 PSP charges; the paybill sending: 5100 M-PESA charges; --charge-account to
  * choose), so the sender's account drops by amount + charge, exactly as its statement shows. One journal, every line in it.
  *
- * Moving money BETWEEN rails (Cloud9 ↔ the paybill) mixes funds that are kept apart: it is refused without --reason,
- * and once recorded it is flagged (log warning, security log, "Funds moved between rails" on Payment rails).
+ * Moving money BETWEEN rails (Cloud9 ↔ the paybill), done on the rails' own dashboards, never enters Sharet's ledger
+ * (you decided, 1 Dec): it is refused without --reason, then logged with the flag "outside Sharet" (rail_outside_moves,
+ * log warning, security log, "Funds moved between rails" on Payment rails). What each rail can pay out is RailFloat's.
  */
 class LedgerFloat extends Command
 {
@@ -71,7 +72,20 @@ class LedgerFloat extends Command
             return self::FAILURE;
         }
 
-        $memo = ($mixing ? 'FUNDS MIXED · ' : '').'Float moved '.$from.' → '.$to.': KES '.Money::format($cents).' arrived'
+        if ($mixing) {
+            $move = \App\Models\RailOutsideMove::create(['from_account' => $from, 'to_account' => $to, 'amount' => $cents, 'charge' => $charge,
+                'reason' => mb_substr($reason, 0, 300), 'references' => $this->option('note') ? mb_substr((string) $this->option('note'), 0, 200) : null,
+                'recorded_by' => $this->option('by')]);
+            \App\Integrations\RailFloat::forget();
+            \Illuminate\Support\Facades\Log::warning('Funds moved between rails outside Sharet', ['move' => $move->id, 'from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge, 'reason' => $reason]);
+            \App\Security\Lockdown::log('funds moved between rails outside sharet', ['move' => $move->id, 'from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge]);
+            $this->warn('Flagged "outside Sharet": '.(self::RAILS[$from] ?? $from).' → '.(self::RAILS[$to] ?? $to).', KES '.Money::format($cents)
+                .($charge ? ' + charge '.Money::format($charge) : '').'. Logged, not in the ledger. Reason: '.$reason);
+
+            return self::SUCCESS;
+        }
+
+        $memo = 'Float moved '.$from.' → '.$to.': KES '.Money::format($cents).' arrived'
             .($charge ? ', charge KES '.Money::format($charge).' ('.$chargeAccount.')' : '').($this->option('note') ? ' · '.$this->option('note') : '');
         try {
             $legs = [Ledger::debit($ledger->account($to), $cents)];
@@ -79,18 +93,13 @@ class LedgerFloat extends Command
                 $legs[] = Ledger::debit($ledger->account($chargeAccount), $charge);
             }
             $legs[] = Ledger::credit($ledger->account($from), $cents + $charge);
-            $journal = $ledger->post('float:'.Str::uuid(), 'float_move', $legs, ['memo' => $memo, 'created_by' => $this->option('by'),
-                'meta' => $mixing ? ['mixed' => true, 'from_rail' => self::RAILS[$from] ?? $from, 'to_rail' => self::RAILS[$to] ?? $to, 'reason' => $reason] : null]);
+            $journal = $ledger->post('float:'.Str::uuid(), 'float_move', $legs, ['memo' => $memo, 'created_by' => $this->option('by')]);
         } catch (LedgerException $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
         }
-        if ($mixing) {
-            \Illuminate\Support\Facades\Log::warning('Funds moved between rails', ['journal' => $journal->id, 'from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge, 'reason' => $reason]);
-            $this->warn('Flagged: funds moved between rails. Reason recorded: '.$reason);
-        }
-        \App\Security\Lockdown::log($mixing ? 'funds moved between rails' : 'ledger float move', ['from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge, 'charge_account' => $chargeAccount, 'journal' => $journal->id]);
+        \App\Security\Lockdown::log('ledger float move', ['from' => $from, 'to' => $to, 'cents' => $cents, 'charge' => $charge, 'charge_account' => $chargeAccount, 'journal' => $journal->id]);
         $this->info('Recorded: '.$memo.' (journal '.$journal->id.'). '.$from.' now KES '.Money::format($ledger->account($from)->fresh()->natural())
             .', '.$to.' KES '.Money::format($ledger->account($to)->fresh()->natural()).'.');
 

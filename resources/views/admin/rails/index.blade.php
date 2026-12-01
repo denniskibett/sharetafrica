@@ -42,6 +42,22 @@
       <h2 class="text-lg font-semibold text-gray-800 dark:text-white/90">Which partner moves each kind of payment</h2>
       <p class="text-xs text-gray-500">Test list: {{ $testList ? implode(', ', $testList) : 'empty (everyone)' }}</p>
     </div>
+    @foreach (['in' => ['Money in', 'Receives automatically when Cloud9 refuses or fails a prompt.', 'not connected'], 'out' => ['Money out', 'Sends a payout Cloud9 refused, or accepted and then failed (once).', 'needs the initiator and security credential']] as $dir => [$title, $what, $missing])
+      @php($b = $backup[$dir])
+      <div class="flex flex-col gap-3 border-b border-gray-100 px-5 py-4 lg:flex-row lg:items-center dark:border-gray-800">
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-gray-900 dark:text-white">Sharet's paybill as Cloud9's backup · {{ $title }}
+            <span class="ml-1 rounded-full px-2 py-0.5 text-xs font-medium {{ $b['on'] ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300' }}">{{ $b['on'] ? 'On' : 'Off' }}</span></p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">{{ $what }} New payments go back to Cloud9 by themselves. Paybill: {{ $b['ready'] ? 'ready' : $missing }}.</p>
+          @if ($b['last'])<p class="text-xs text-gray-400">Switched {{ $b['last']['state'] }} by {{ $b['last']['by'] }} · {{ \Carbon\Carbon::parse($b['last']['at'])->timezone('Africa/Nairobi')->format('j M, H:i') }} · {{ $b['last']['reason'] }}</p>@endif
+        </div>
+        <form method="POST" action="{{ route('admin.rails.backup') }}" class="flex flex-wrap items-center gap-2">
+          @csrf<input type="hidden" name="direction" value="{{ $dir }}"><input type="hidden" name="state" value="{{ $b['on'] ? 'off' : 'on' }}">
+          <input name="reason" required minlength="10" maxlength="300" placeholder="Why" aria-label="Why" class="{{ $select }} w-56">
+          <button class="{{ $soft }}"><x-heroicon-o-lock-closed class="h-4 w-4" /> {{ $b['on'] ? 'Switch off' : 'Switch on' }}</button>
+        </form>
+      </div>
+    @endforeach
     <div class="divide-y divide-gray-100 dark:divide-gray-800">
       @foreach (\App\Models\RailRoute::GROUPS as $group => $members)
         <p class="bg-gray-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/[0.03] dark:text-gray-400">{{ $group }}</p>
@@ -186,13 +202,12 @@
       </ul>
 
       <h2 class="mt-6 text-lg font-semibold text-gray-800 dark:text-white/90">Funds moved between rails</h2>
-      <p class="mt-1 text-xs text-gray-500">Each rail's money is kept apart. A move between rails is refused without a reason, and every one is listed here.</p>
+      <p class="mt-1 text-xs text-gray-500">Moves between rails made on the rails' own dashboards. They never enter Sharet's ledger: each is flagged "Outside Sharet" with its reason, and a rail's float is read from the rail itself.</p>
       <ul class="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-800">
         @forelse ($mixed as $j)
           <li class="py-2.5">
-            <p class="text-gray-900 dark:text-white"><span class="mr-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Flagged</span><b class="font-semibold">{{ $j->meta['from_rail'] ?? '?' }} → {{ $j->meta['to_rail'] ?? '?' }}</b></p>
-            <p class="text-xs text-gray-500">{{ $j->memo }}</p>
-            <p class="text-xs text-gray-700 dark:text-gray-300">Reason: {{ $j->meta['reason'] ?? '—' }} · {{ \App\Models\User::find($j->created_by)?->name ?? 'server' }} · {{ $j->posted_at?->timezone('Africa/Nairobi')->format('j M, H:i') }}</p>
+            <p class="text-gray-900 dark:text-white"><span class="mr-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Outside Sharet</span><b class="font-semibold">{{ \App\Console\Commands\LedgerFloat::RAILS[$j->from_account] ?? $j->from_account }} → {{ \App\Console\Commands\LedgerFloat::RAILS[$j->to_account] ?? $j->to_account }}</b> · KES {{ \App\Ledger\Money::format($j->amount) }}{{ $j->charge ? ' + charge '.\App\Ledger\Money::format($j->charge) : '' }}</p>
+            <p class="text-xs text-gray-700 dark:text-gray-300">Reason: {{ $j->reason }}{{ $j->references ? ' · '.$j->references : '' }} · {{ \App\Models\User::find($j->recorded_by)?->name ?? 'server' }} · {{ $j->created_at?->timezone('Africa/Nairobi')->format('j M, H:i') }}</p>
           </li>
         @empty
           <li class="py-6 text-center text-gray-500">None. Cloud9 and the paybill have not been mixed.</li>

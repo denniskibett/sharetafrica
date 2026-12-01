@@ -308,6 +308,7 @@ Route::middleware(['auth', 'permission:admin.system'])->prefix('admin/rails')->c
     Route::post('/changes/{change}/approve', 'approve')->middleware('password.confirm')->name('admin.rails.approve');
     Route::post('/changes/{change}/reject', 'reject')->name('admin.rails.reject');
     Route::post('/test', 'test')->middleware('throttle:20,1')->name('admin.rails.test');
+    Route::post('/backup', 'backup')->middleware('password.confirm')->name('admin.rails.backup');
     Route::post('/fund', 'fund')->middleware(['password.confirm', 'throttle:10,1'])->name('admin.rails.fund');
 });
 

@@ -177,12 +177,12 @@ class Ledger
     // ------------------------------------------------------------------ holds
 
     /** Set money aside in an account. The same reference returns the same open hold. */
-    public function hold(LedgerAccount $account, int $cents, string $reference, ?string $reason = null, ?\DateTimeInterface $expiresAt = null): LedgerHold
+    public function hold(LedgerAccount $account, int $cents, string $reference, ?string $reason = null, ?\DateTimeInterface $expiresAt = null, bool $checkBalance = true): LedgerHold
     {
         \App\Security\Lockdown::assertLedgerOpen(); // the kill switch: nothing posts while frozen
         $cents = self::positive($cents);
 
-        return DB::transaction(function () use ($account, $cents, $reference, $reason, $expiresAt) {
+        return DB::transaction(function () use ($account, $cents, $reference, $reason, $expiresAt, $checkBalance) {
             $locked = LedgerAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
             if ($hold = LedgerHold::where('reference', $reference)->first()) {
                 if ($hold->account_id === $locked->id && $hold->amount === $cents) {
@@ -190,7 +190,8 @@ class Ledger
                 }
                 throw LedgerException::make('hold_exists', "Hold {$reference} already exists with different details.");
             }
-            if ($locked->available() < $cents) {
+            // A rail's float is checked by RailFloat (live balance) before the hold: the books may not show money moved outside Sharet
+            if ($checkBalance && $locked->available() < $cents) {
                 throw LedgerException::make('insufficient_funds', "Account {$locked->label()} has ".Money::format($locked->available()).' available, '.Money::format($cents).' asked.');
             }
             DB::table('ledger_accounts')->where('id', $locked->id)->update(['held' => $locked->held + $cents, 'version' => $locked->version + 1, 'updated_at' => now()]);

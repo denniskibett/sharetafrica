@@ -35,7 +35,11 @@ class RailsController extends Controller
             'routes' => $routes,
             'movements' => RailRoute::MOVEMENTS,
             'cloud9Default' => app(\App\Integrations\Rails::class)->cloud9(),
-            'mixed' => \App\Models\LedgerJournal::where('type', 'float_move')->where('meta->mixed', true)->latest('id')->limit(10)->get(),
+            'backup' => [
+                'in' => ['on' => \App\Integrations\Rails::backupOn('in'), 'ready' => \App\Integrations\Rails::paybillReady('collect'), 'last' => \App\Models\System::settings()->setting('rails.backup_in_changed')],
+                'out' => ['on' => \App\Integrations\Rails::backupOn('out'), 'ready' => \App\Integrations\Rails::paybillReady('payout'), 'last' => \App\Models\System::settings()->setting('rails.backup_out_changed')],
+            ],
+            'mixed' => \App\Models\RailOutsideMove::latest('id')->limit(10)->get(),
             'rails' => $this->choosable(),
             'pending' => RailRouteChange::with('proposer:id,name')->where('status', 'pending')->latest()->get(),
             'history' => RailRouteChange::with(['proposer:id,name', 'decider:id,name'])->where('status', '!=', 'pending')->latest('decided_at')->limit(10)->get(),
@@ -51,6 +55,23 @@ class RailsController extends Controller
             'watch' => \Illuminate\Support\Facades\Cache::get(\App\Console\Commands\Cloud9Watch::CACHE),
             'testList' => config('rails.collect_only_for'),
         ]);
+    }
+
+    /** The sys admin switches Sharet's paybill on or off as Cloud9's backup (fresh password, a reason, logged). */
+    public function backup(Request $request)
+    {
+        $data = $request->validate(['direction' => 'required|in:in,out', 'state' => 'required|in:on,off', 'reason' => 'required|string|min:10|max:300']);
+        $system = \App\Models\System::settings();
+        $settings = $system->settings ?? [];
+        data_set($settings, 'rails.backup_'.$data['direction'], $data['state'] === 'on');
+        data_set($settings, 'rails.backup_'.$data['direction'].'_changed', ['state' => $data['state'], 'by' => $request->user()->name, 'at' => now()->toIso8601String(), 'reason' => strip_tags($data['reason'])]);
+        $system->forceFill(['settings' => $settings])->save();
+        Lockdown::log('payment rail backup money '.$data['direction'].' '.$data['state'], ['reason' => $data['reason']]);
+        $what = $data['direction'] === 'in' ? 'receiving money' : 'paying out';
+
+        return back()->with('status', $data['state'] === 'on'
+            ? "Sharet's paybill backs Cloud9 up for {$what} again."
+            : "Sharet's paybill is off for {$what}: if Cloud9 refuses or fails, nothing else does it.");
     }
 
     /**

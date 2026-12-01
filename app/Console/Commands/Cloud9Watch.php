@@ -41,7 +41,7 @@ class Cloud9Watch extends Command
         }
 
         $account = $ledger->account('1160')->fresh();
-        $books = $account->natural();
+        $books = \App\Integrations\RailFloat::booked('1160');   // the books plus money moved between rails outside Sharet
         $inFlight = (int) $account->held;
         $cloud9 = Money::cents((string) $wallet['current_balance']);
         $available = Money::cents((string) ($wallet['available_balance'] ?? $wallet['current_balance']));

@@ -405,6 +405,7 @@ class RampOrders
             if (! $result->final()) {
                 return null;
             }
+            $req->rail === 'cloud9' && \App\Integrations\RailFloat::forget();   // Cloud9's balance moved: read it fresh
 
             $order = RampOrder::where(match ($req->meta['role'] ?? '') {
                 'collect' => 'collect_request_id', 'payout' => 'payout_request_id', default => 'refund_request_id',
@@ -534,6 +535,9 @@ class RampOrders
                 return null;
             }
             $this->releaseFloat($req);
+            if ($resend = $this->resendOnBackup($o, $req)) {
+                return $resend;
+            }
             if ($o->funding === 'wallet') {
                 $this->ledger->post("ramp:{$o->uuid}:refunded", 'wallet_refund', [
                     Ledger::debit($orderAcct, $o->total),
@@ -651,6 +655,38 @@ class RampOrders
         }
     }
 
+    /**
+     * Cloud9 accepted a payout and then failed it for good (FAILED: its money, charge included, is back in its wallet):
+     * send the same payout once on the backup rail (Sharet's paybill) instead of refunding. Never twice, never after a
+     * timeout or an unknown answer, and only when the backup is on and has the float. Null = refund as usual.
+     */
+    private function resendOnBackup(RampOrder $o, RailRequest $req): ?RailRequest
+    {
+        if ($req->rail !== 'cloud9' || ! $req->provider_reference || ($req->meta['resent_from'] ?? null) || ($req->meta['fell_back_from'] ?? null)) {
+            return null;
+        }
+        $rail = $this->rails->fallbackFor($req, $o->user);
+        if (! $rail || $rail === $req->rail) {
+            return null;
+        }
+        $base = array_intersect_key($req->meta ?? [], array_flip(['role', 'order', 'destination_type', 'destination']));
+        $again = RailRequest::create([
+            'rail' => $rail, 'kind' => 'payout', 'reference' => $req->reference.':again', 'amount' => $req->amount, 'currency' => $req->currency,
+            'party' => $req->party, 'status' => 'pending',
+            'meta' => $base + ['resent_from' => $req->rail, 'resent_after' => $req->id, 'resent_because' => $req->failure],
+        ]);
+        if (! $this->reserveFloat($again)) {
+            $again->forceFill(['status' => 'failed', 'failure' => 'The backup had no float for it.', 'completed_at' => now()])->save();
+
+            return null;
+        }
+        $o->payout_request_id = $again->id;
+        $o->rail = $rail;
+        $this->move($o, 'paying', 'The first attempt did not go through. Sending again by another route');
+
+        return $again;
+    }
+
     /** Re-point a refused request at another rail (its float hold moves too). False when that rail has no float for it. */
     private function moveToRail(RailRequest $request, string $rail, ?string $why): bool
     {
@@ -697,17 +733,23 @@ class RampOrders
      */
     private function reserveFloat(RailRequest $req): bool
     {
-        try {
-            $this->ledger->hold($this->ledger->account($this->rails->account($req->rail, 'payout')), $req->amount + $this->payoutChargeToHold($req), 'float:'.$req->reference, 'Payout in flight');
+        $account = $this->ledger->account($this->rails->account($req->rail, 'payout'));
+        $needed = $req->amount + $this->payoutChargeToHold($req);
+
+        // The rail's own balance decides (Cloud9 live; others the books plus moves logged outside Sharet), under a lock
+        // on the rail's account so two payouts can never both count the same money
+        return DB::transaction(function () use ($account, $needed, $req) {
+            \App\Models\LedgerAccount::whereKey($account->id)->lockForUpdate()->first();
+            if (\App\Models\LedgerHold::where('reference', 'float:'.$req->reference)->where('status', 'open')->exists()) {
+                return true;
+            }
+            if (\App\Integrations\RailFloat::available($req->rail) < $needed) {
+                return false;
+            }
+            $this->ledger->hold($account, $needed, 'float:'.$req->reference, 'Payout in flight', null, false);
 
             return true;
-        } catch (LedgerException $e) {
-            if ($e->reason !== 'insufficient_funds') {
-                throw $e;
-            }
-
-            return false;
-        }
+        });
     }
 
     /** Cloud9's charge for this payout (its quote; Safaricom's band when Cloud9 can't be asked). Other rails charge nothing on the float. */

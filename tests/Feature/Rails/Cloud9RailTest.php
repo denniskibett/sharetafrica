@@ -244,10 +244,9 @@ class Cloud9RailTest extends TestCase
         $this->actingAs($admin)->post('/admin/rails/test', ['check' => 'payout'])->assertSessionHasErrors('check');
     }
 
-    public function test_money_in_cloud9_refuses_goes_to_sharets_own_mpesa_paybill_when_that_backup_is_on(): void
+    public function test_money_in_cloud9_refuses_goes_to_sharets_own_mpesa_paybill_by_default(): void
     {
-        $this->assertNull(config('rails.collect_fallback'));   // off by default since 1 Dec: Cloud9 carries everything
-        config(['rails.collect_fallback' => 'daraja']);         // RAIL_COLLECT_FALLBACK=daraja brings the paybill back
+        $this->assertSame('daraja', config('rails.collect_fallback'));   // the paybill is Cloud9's backup by default
         $this->route('collect', 'cloud9');   // no fallback set on Payment rails
         Integration::create(['company_id' => null, 'provider' => 'mpesa_sandbox', 'enabled' => true, 'credentials' => [
             'consumer_key' => 'ck', 'consumer_secret' => 'cs', 'shortcode' => '174379', 'passkey' => 'pk']]);
