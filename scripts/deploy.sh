@@ -99,7 +99,8 @@ run "set -e
   chown -R $OWNER:$OWNER $RELEASE
   sudo -u $OWNER $PHP $SITE/composer.phar install --no-dev --optimize-autoloader --no-interaction --quiet
   sudo -u $OWNER $PHP artisan optimize:clear >/dev/null
-  sudo -u $OWNER $PHP artisan migrate --force"
+  sudo -u $OWNER $PHP artisan migrate --force
+  sudo -u $OWNER $PHP artisan integrations:from-env"
 
 say "5. Copy the new release into public_html in place (snapshot kept for rollback)"
 # public_html is never renamed, so open shells and the web server keep the same folder.

@@ -7,8 +7,8 @@ use App\Models\Integration;
 use Illuminate\Database\QueryException;
 
 /**
- * Claude (Anthropic) for Sharet staff tools. One platform key: the "Claude (Anthropic)" integration card, saved
- * encrypted in `integrations` by a sysadmin, wins over ANTHROPIC_API_KEY in .env. The model comes from the card,
+ * Claude (Anthropic) for Sharet staff tools. One platform key, only on the "Claude (Anthropic)" integration card (saved
+ * encrypted in `integrations` by a sysadmin; never in .env). The model comes from the card,
  * else config('services.anthropic.model') (default claude-sonnet-5-5).
  *
  * Claude only ever advises staff: it never approves, rejects or moves money (docs/v2/KYC.md, "Second reading").
@@ -28,9 +28,12 @@ class Claude
         }
     }
 
+    /** Integrations › Test connection sets this for one call, so a key can be tried before the card is switched on. */
+    private static ?string $trying = null;
+
     public static function apiKey(): ?string
     {
-        return (self::card()?->credentials['api_key'] ?? null) ?: (config('services.anthropic.key') ?: null);
+        return self::$trying ?? ((self::card()?->credentials['api_key'] ?? null) ?: null);
     }
 
     public static function model(): string
@@ -102,17 +105,16 @@ class Claude
     /** Integrations › Test connection: a tiny structured call that proves the key and the model work. Never shows the key. */
     public static function test(Integration $row): array
     {
-        $key = ($row->credentials['api_key'] ?? null) ?: config('services.anthropic.key');
+        $key = $row->credentials['api_key'] ?? null;
         if (! $key) {
             return [false, 'Add the Anthropic API key first.'];
         }
-        $before = config('services.anthropic.key');
-        config(['services.anthropic.key' => $key]); // test what was typed even before the card is switched on
+        self::$trying = $key; // test what was typed even before the card is switched on
         try {
             [$json, $error] = self::json('Reply with the requested JSON only.', [['type' => 'text', 'text' => 'Say ready.']],
                 ['type' => 'object', 'additionalProperties' => false, 'required' => ['status'], 'properties' => ['status' => ['type' => 'string']]], 200);
         } finally {
-            config(['services.anthropic.key' => $before]);
+            self::$trying = null;
         }
 
         return $error ? [false, $error] : [true, 'Claude answered on '.self::model().'.'];

@@ -1,24 +1,15 @@
 <?php
 
+/*
+| SMS: KenyaSMS only, on Sharet's SHARETENT account. The key is saved on Integrations › KenyaSMS (encrypted in the
+| database), never in .env; no key there means no SMS is sent. Nothing secret lives in this file.
+*/
 return [
-    /*
-    |--------------------------------------------------------------------------
-    | SMS Configuration
-    |--------------------------------------------------------------------------
-    */
-    
-    // Every SMS runs on KenyaSMS with the SHARETENT account (same key as scharge's KENYASMS_KEY). No other provider.
-    'default' => env('SMS_DRIVER', 'kenyasms'),
-    
     'kenyasms' => [
-        'base_url' => env('KENYASMS_URL', 'https://kenyasms.com/api/v1'),
-        'api_key' => env('KENYASMS_KEY'),
+        'base_url' => 'https://kenyasms.com/api/v1', // used when the card has no API URL
         'sender_id' => 'SHARETENT', // fixed: Sharet's SMS and one-time codes always go as SHARETENT
-        'default_type' => env('KENYASMS_DEFAULT_TYPE', 'transactional'),
-        'sandbox' => env('KENYASMS_SANDBOX', true),
+        'default_type' => 'transactional',
     ],
-    
-    'sandbox' => env('SMS_SANDBOX', true),
 
     // Every test SMS (Integrations › Send test SMS) goes to this number, never to a customer
     'test_to' => env('SMS_TEST_TO', '0717492048'),

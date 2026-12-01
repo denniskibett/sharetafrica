@@ -375,6 +375,6 @@ class SystemHelper
     public static function customCss() { return self::get('custom_css'); }
     public static function customJs() { return self::get('custom_js'); }
     // Keys live in Integrations (encrypted), not in system settings
-    public static function googleAnalyticsId() { return config('services.google.analytics_id') ?? \App\Services\Integrations::credentials('google')['analytics_id'] ?? null; }
+    public static function googleAnalyticsId() { return \App\Services\Integrations::credentials('google')['analytics_id'] ?? null; }
     public static function twoFactorAuthEnabled() { return (bool) self::get('settings.security.two_factor_auth', false); }
 }
