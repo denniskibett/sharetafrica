@@ -28,6 +28,11 @@ class V2ServiceProvider extends ServiceProvider
             ->middleware('throttle:120,1,rails-daraja-callback')->name('rails.daraja.callback');
         Route::post('rails/daraja/result/{token}', [\App\Integrations\Daraja\DarajaResultController::class, 'result'])
             ->middleware('throttle:120,1,rails-daraja-result')->name('rails.daraja.result');
+        // Money paid straight to Sharet's paybill (C2B), once the URLs are registered: the secret path segment is the guard
+        Route::post('rails/daraja/c2b/{token}/confirmation', [\App\Integrations\Daraja\DarajaC2bController::class, 'confirmation'])
+            ->middleware('throttle:240,1,rails-daraja-c2b')->name('rails.daraja.c2b.confirmation');
+        Route::post('rails/daraja/c2b/{token}/validation', [\App\Integrations\Daraja\DarajaC2bController::class, 'validation'])
+            ->middleware('throttle:240,1,rails-daraja-c2b')->name('rails.daraja.c2b.validation');
         // Cloud9 posts PAYIN and PAYOUT webhooks here: the X-Cloud9-Callback-Secret header is the guard
         Route::post('rails/cloud9/callback', \App\Integrations\Cloud9\Cloud9CallbackController::class)
             ->middleware('throttle:240,1,rails-cloud9-callback')->name('rails.cloud9.callback');

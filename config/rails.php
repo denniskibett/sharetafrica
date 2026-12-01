@@ -54,10 +54,13 @@ return [
     // (with the full payload and the real receipt) decides, and a query never answers while the customer is on the PIN.
     'callback_wait' => ['daraja' => 60, 'cloud9' => 60],
 
-    // Money in that Cloud9 refuses before accepting goes to Sharet's own M-PESA paybill instead (you decided, 21 Nov),
-    // when the M-Pesa integration is connected. A route's own fallback on Payment rails wins. Empty = no default.
+    // Sharet's own M-PESA paybill is Cloud9's backup (you decided, 1 Dec): it takes over when Cloud9 refuses a payment, or
+    // fails a payout it had accepted (resent once, never twice). Cloud9 carries everything else, and new payments go back
+    // to it by themselves. The sys admin switches the backup on or off on Payment rails (System setting rails.backup);
+    // payouts use the paybill only once it has its initiator and security credential. A route's own fallback wins.
     'collect_fallback' => env('RAIL_COLLECT_FALLBACK', 'daraja'),
-    // …and money out Cloud9 refuses goes out from the paybill (B2C/B2B), when it has the initiator and float
+    // Sharet's own paybills: money arriving from one of them is a move between Sharet's rails, not a customer's
+    'own_paybills' => array_filter(array_map('trim', explode(',', (string) env('SHARET_PAYBILLS', '4339173')))),
     'payout_fallback' => env('RAIL_PAYOUT_FALLBACK', 'daraja'),
 
     // Where Cloud9 sends webhooks. Empty = this site's own /rails/cloud9/callback. A laptop copy sets the live URL here

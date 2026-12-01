@@ -15,12 +15,14 @@
 return [
     'currency' => 'KES',
 
+    // 1110, 1120, 1160 may go below zero in the books: they carry only what Sharet itself moved; money moved between
+    // rails outside Sharet is logged in rail_outside_moves (never here) and what a rail can pay out is RailFloat's.
     'accounts' => [
-        '1110' => ['name' => 'M-PESA paybill · working (collections)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
-        '1120' => ['name' => 'M-PESA paybill · utility (payout float)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
+        '1110' => ['name' => 'M-PESA paybill · working (collections)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => true],
+        '1120' => ['name' => 'M-PESA paybill · utility (payout float)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => true],
         '1130' => ['name' => 'PSP settlement · Cashia', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
         '1140' => ['name' => 'PSP settlement · Gladys', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
-        '1160' => ['name' => 'Cloud9 · MAIN KES wallet (collections and payouts)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
+        '1160' => ['name' => 'Cloud9 · MAIN KES wallet (collections and payouts)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => true],
         '1150' => ['name' => 'M-PESA money in transit', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
         '1210' => ['name' => 'I&M customer trust account', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
         '1220' => ['name' => 'I&M Sharet operating account', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],

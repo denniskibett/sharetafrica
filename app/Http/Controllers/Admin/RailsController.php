@@ -34,6 +34,14 @@ class RailsController extends Controller
         return view('admin.rails.index', [
             'routes' => $routes,
             'movements' => RailRoute::MOVEMENTS,
+            'cloud9Default' => app(\App\Integrations\Rails::class)->cloud9(),
+            'backup' => [
+                'in' => ['on' => \App\Integrations\Rails::backupOn('in'), 'ready' => \App\Integrations\Rails::paybillReady('collect'), 'last' => \App\Models\System::settings()->setting('rails.backup_in_changed')],
+                'out' => ['on' => \App\Integrations\Rails::backupOn('out'), 'ready' => \App\Integrations\Rails::paybillReady('payout'), 'last' => \App\Models\System::settings()->setting('rails.backup_out_changed')],
+            ],
+            'mixed' => \App\Models\RailOutsideMove::latest('id')->limit(10)->get(),
+            'waiting' => \App\Models\UnmatchedDeposit::where('status', 'open')->oldest('id')->limit(50)->get(),
+            'c2b' => ['on' => \App\Integrations\Rails::c2bOn(), 'last' => \App\Models\System::settings()->setting('rails.c2b_changed')],
             'rails' => $this->choosable(),
             'pending' => RailRouteChange::with('proposer:id,name')->where('status', 'pending')->latest()->get(),
             'history' => RailRouteChange::with(['proposer:id,name', 'decider:id,name'])->where('status', '!=', 'pending')->latest('decided_at')->limit(10)->get(),
@@ -49,6 +57,39 @@ class RailsController extends Controller
             'watch' => \Illuminate\Support\Facades\Cache::get(\App\Console\Commands\Cloud9Watch::CACHE),
             'testList' => config('rails.collect_only_for'),
         ]);
+    }
+
+    /** The sys admin switches Sharet's paybill on or off as Cloud9's backup (fresh password, a reason, logged). */
+    public function backup(Request $request)
+    {
+        $data = $request->validate(['direction' => 'required|in:in,out,c2b', 'state' => 'required|in:on,off', 'reason' => 'required|string|min:10|max:300']);
+        $key = $data['direction'] === 'c2b' ? 'rails.c2b' : 'rails.backup_'.$data['direction'];
+        $system = \App\Models\System::settings();
+        $settings = $system->settings ?? [];
+        data_set($settings, $key, $data['state'] === 'on');
+        data_set($settings, $key.'_changed', ['state' => $data['state'], 'by' => $request->user()->name, 'at' => now()->toIso8601String(), 'reason' => strip_tags($data['reason'])]);
+        $system->forceFill(['settings' => $settings])->save();
+        Lockdown::log('payment rail switch '.$key.' '.$data['state'], ['reason' => $data['reason']]);
+        if ($data['direction'] === 'c2b') {
+            return back()->with('status', $data['state'] === 'on'
+                ? "Direct payments to Sharet's paybill are credited automatically by their account number. Register the URLs with Safaricom: php artisan mpesa:c2b-register"
+                : "Direct payments to Sharet's paybill are paused: each waits for staff to place it.");
+        }
+        $what = $data['direction'] === 'in' ? 'receiving money' : 'paying out';
+
+        return back()->with('status', $data['state'] === 'on'
+            ? "Sharet's paybill backs Cloud9 up for {$what} again."
+            : "Sharet's paybill is off for {$what}: if Cloud9 refuses or fails, nothing else does it.");
+    }
+
+    /** Staff say whose money it is (fresh password, a reason): a customer's wallet, a move between rails, or owner funds. */
+    public function place(Request $request, \App\Models\UnmatchedDeposit $deposit, \App\Ramp\MoneyIn $in)
+    {
+        $data = $request->validate(['as' => 'required|in:customer,rail_move,owner', 'customer' => 'nullable|string|max:80', 'reason' => 'required|string|min:10|max:300']);
+        $customer = $data['as'] === 'customer' ? \App\Ramp\MoneyIn::match($data['customer'] ?? null) : null;
+        $in->place($deposit, $data['as'], $customer, strip_tags($data['reason']), $request->user());
+
+        return back()->with('status', \App\Ramp\MoneyIn::label($deposit).' placed: '.\App\Ramp\MoneyIn::PLACE_AS[$data['as']].($customer ? ' ('.$customer->name.')' : '').'.');
     }
 
     /**

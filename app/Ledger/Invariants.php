@@ -117,7 +117,8 @@ class Invariants
                 ->filter(fn ($a) => collect($prefixes)->contains(fn ($p) => str_starts_with($a->code, $p)))
                 ->sum(fn ($a) => $a->natural());
         };
-        $assets = $sum(config('ledger.safeguarded_assets'), 'asset');
+        $assets = $sum(config('ledger.safeguarded_assets'), 'asset')
+            + collect(config('ledger.safeguarded_assets'))->sum(fn ($code) => \App\Models\RailOutsideMove::net($code));   // moved between rails outside Sharet
         $owed = $sum(config('ledger.customer_liabilities'), 'liability');
 
         return $this->result('Safeguarded money covers what customers are owed', $assets >= $owed,

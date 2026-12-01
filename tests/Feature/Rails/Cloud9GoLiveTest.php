@@ -227,31 +227,6 @@ class Cloud9GoLiveTest extends TestCase
         $this->post('/admin/rails/test', ['check' => 'status', 'kind' => 'payout', 'id' => 'ABC'])->assertSessionHasNoErrors();
     }
 
-    public function test_moves_between_rails_and_owner_withdrawals_book_the_charge_they_cost(): void
-    {
-        $this->cloud9Holds('20000.00');
-        $ledger = app(Ledger::class);
-        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '20,000'])->assertSuccessful();
-
-        // Cloud9 → the paybill's payout float: 10,000 arrived, Cloud9 charged 57 on top
-        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '10,000', '--charge' => '57', '--note' => 'ref X'])->assertSuccessful();
-        $this->assertSame([1_994_300 - 1_000_000, 1_000_000, 5_700], [$ledger->account('1160')->fresh()->natural(), $ledger->account('1120')->fresh()->natural(), $ledger->account('5130')->fresh()->natural()]);
-
-        // and back: the paybill sends 5,000, M-PESA charged 33
-        $this->artisan('ledger:float', ['from' => '1120', 'to' => '1160', 'amount' => '5,000', '--charge' => '33'])->assertSuccessful();
-        $this->assertSame([496_700, 3_300], [$ledger->account('1120')->fresh()->natural(), $ledger->account('5100')->fresh()->natural()]);
-
-        // owner takes 1,000 back out to their own wallet, Cloud9 charged 15
-        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '1,000', '--withdraw' => true, '--charge' => '15'])->assertSuccessful();
-        $this->assertSame(1_494_300 - 101_500, $ledger->account('1160')->fresh()->natural());
-        $this->assertSame(7_200, $ledger->account('5130')->fresh()->natural());
-        $this->assertSame(1_900_000, $ledger->account('3100')->fresh()->natural());
-
-        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1160', 'amount' => '1'])->assertFailed();
-        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '1', '--charge' => '1', '--charge-account' => '2900'])->assertFailed();
-        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
-    }
-
     public function test_customers_get_sharet_and_network_references_and_never_the_rail_id(): void
     {
         Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
@@ -279,5 +254,185 @@ class Cloud9GoLiveTest extends TestCase
         Http::assertSent(fn (Request $r) => str_contains($r['message'], 'Ref '.$o2->sharetReference().'.') && ! str_contains($r['message'], '6MJLDYW8'));
         $this->assertSame($o2->sharetReference(), $o2->reference());
         $this->assertNull($o2->networkReference());
+    }
+
+    public function test_personal_wallets_can_run_on_the_paybill_while_businesses_stay_on_cloud9(): void
+    {
+        $rails = app(\App\Integrations\Rails::class);
+        $person = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $co = \App\Models\Company::create(['name' => 'Kamau Logistics Ltd', 'status' => true]);
+        $shop = $co->walletUser();
+
+        // Only the personal routes are switched to the paybill: businesses keep the default (Cloud9), never the personal route
+        foreach (['collect', 'payout_phone', 'payout_b2b', 'payout_bank'] as $m) {
+            \App\Models\RailRoute::create(['movement' => $m, 'rail' => 'daraja', 'fallback' => 'cloud9', 'audience' => 'everyone']);
+        }
+        $this->assertSame(['daraja', 'daraja', 'daraja'], [$rails->collecting($person), $rails->paying($person, 'phone'), $rails->paying($person, 'bank')]);
+        $this->assertSame(['cloud9', 'cloud9', 'cloud9'], [$rails->collecting($shop), $rails->paying($shop, 'phone'), $rails->paying($shop, 'paybill')]);
+
+        // A business route of its own wins for business money in
+        \App\Models\RailRoute::create(['movement' => 'collect_business', 'rail' => 'simulator', 'audience' => 'everyone']);
+        $this->assertSame('simulator', $rails->collecting($shop));
+        $this->assertSame('daraja', $rails->collecting($person));
+
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Personal money in')->assertSee('Business money in');
+    }
+
+    private function paybill(bool $canPayOut = true): void
+    {
+        Integration::create(['company_id' => null, 'provider' => 'mpesa_sandbox', 'enabled' => true, 'credentials' => array_filter([
+            'consumer_key' => 'ck', 'consumer_secret' => 'cs', 'shortcode' => '174379', 'passkey' => 'pk',
+            'initiator_name' => $canPayOut ? 'testapi' : null, 'security_credential' => $canPayOut ? 'cred' : null,
+        ])]);
+    }
+
+    public function test_moves_inside_a_rail_and_owner_withdrawals_book_the_charge_they_cost(): void
+    {
+        $this->cloud9Holds('20000.00');
+        $ledger = app(Ledger::class);
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '20,000'])->assertSuccessful();
+
+        // The paybill's working → utility account, M-PESA charged 33: in the ledger, not flagged
+        $this->artisan('ledger:float', ['from' => '1110', 'to' => '1120', 'amount' => '5,000', '--charge' => '33'])->assertSuccessful();
+        $this->assertSame([-503_300, 500_000, 3_300], [$ledger->account('1110')->fresh()->natural(), $ledger->account('1120')->fresh()->natural(), $ledger->account('5100')->fresh()->natural()]);
+
+        // Owner takes 1,000 back out to their own wallet, Cloud9 charged 15
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '1,000', '--withdraw' => true, '--charge' => '15'])->assertSuccessful();
+        $this->assertSame(2_000_000 - 101_500, $ledger->account('1160')->fresh()->natural());
+        $this->assertSame(1_500, $ledger->account('5130')->fresh()->natural());
+        $this->artisan('ledger:float', ['from' => '1110', 'to' => '1110', 'amount' => '1'])->assertFailed();
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+    }
+
+    public function test_moves_between_rails_made_outside_sharet_are_refused_without_a_reason_and_logged_never_booked(): void
+    {
+        $this->cloud9Holds('20000.00');
+        $ledger = app(Ledger::class);
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '20,000'])->assertSuccessful();
+        $journals = \App\Models\LedgerJournal::count();
+
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '5,000'])->assertFailed();
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '5,000', '--reason' => 'short'])->assertFailed();
+        $this->artisan('ledger:float', ['from' => '1160', 'to' => '1120', 'amount' => '5,000', '--charge' => '57', '--reason' => 'Paybill float for personal payouts', '--note' => 'C9 ref X'])->assertSuccessful();
+
+        // Nothing in the ledger
+        $this->assertSame($journals, \App\Models\LedgerJournal::count());
+        $this->assertSame([2_000_000, 0], [$ledger->account('1160')->fresh()->natural(), $ledger->account('1120')->fresh()->natural()]);
+        // Logged and flagged; each rail's float counts it
+        $m = \App\Models\RailOutsideMove::sole();
+        $this->assertSame(['outside_sharet', '1160', '1120', 500_000, 5_700], [$m->flag, $m->from_account, $m->to_account, $m->amount, $m->charge]);
+        $this->assertSame([2_000_000 - 505_700, 500_000], [\App\Integrations\RailFloat::booked('1160'), \App\Integrations\RailFloat::booked('1120')]);
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Outside Sharet')->assertSee('Paybill float for personal payouts');
+    }
+
+    public function test_cloud9s_live_balance_decides_whether_a_payout_can_go(): void
+    {
+        $u = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $u->forceFill(['kyc_level' => 'basic'])->save();
+        $orders = app(\App\Ramp\RampOrders::class);
+        config(['rails.prefer_cloud9' => false]);
+        $orders->refresh($orders->confirm($orders->topUp($u, '3000')));   // simulator money in: the books show nothing on 1160
+        config(['rails.prefer_cloud9' => true]);
+        Http::fake([
+            self::BASE.'wallets/' => Http::response(['results' => [['wallet_id' => '9P45PP4B', 'currency' => 'KES', 'wallet_type' => 'MAIN', 'current_balance' => '2000.00', 'available_balance' => '2000.00']]]),
+            self::BASE.'payout/payouts/quote/*' => Http::response(['charge' => '0.00', 'taxes' => '0.00']),
+            self::BASE.'payout/payouts/init/' => Http::response(['id' => 'LIVE1', 'status' => 'PENDING']),
+        ]);
+        // Cloud9 holds 2,000 (money moved on its dashboard, never booked): the payout goes
+        $this->assertSame('paying', $orders->confirm($orders->quote($u->fresh(), 'phone', ['phone' => '0722000000'], '300', null, 'wallet'))->status);
+        $this->assertSame(200_000 - 30_000, \App\Integrations\RailFloat::available('cloud9'));
+        // More than Cloud9 holds less what is in flight: refused, nothing taken
+        $this->expectsFloatLow(fn () => $orders->confirm($orders->quote($u->fresh(), 'phone', ['phone' => '0722000000'], '1,800', null, 'wallet')));
+    }
+
+    public function test_the_paybill_backs_cloud9_up_resends_a_failed_payout_once_and_the_sys_admin_can_switch_it_off(): void
+    {
+        $rails = app(\App\Integrations\Rails::class);
+        $u = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $collect = RailRequest::create(['rail' => 'cloud9', 'kind' => 'collect', 'reference' => 'r-c', 'amount' => 5000, 'currency' => 'KES', 'party' => '254712345678', 'status' => 'failed', 'meta' => []]);
+        $out = RailRequest::create(['rail' => 'cloud9', 'kind' => 'payout', 'reference' => 'r-o', 'amount' => 5000, 'currency' => 'KES', 'party' => '254712345678', 'status' => 'failed', 'meta' => ['destination_type' => 'phone']]);
+
+        $this->paybill(canPayOut: false);
+        $this->assertSame('daraja', $rails->fallbackFor($collect, $u));   // money in: on by default, and ready
+        $this->assertNull($rails->fallbackFor($out, $u));                 // money out: off by default (and no credential yet)
+        Integration::where('provider', 'mpesa_sandbox')->delete();
+        $this->paybill();
+        $this->assertNull($rails->fallbackFor($out, $u));                 // still off until the sys admin switches it on
+        $s = \App\Models\System::settings();
+        $s->forceFill(['settings' => array_merge($s->settings ?? [], ['rails' => ['backup_out' => true]])])->save();
+        $this->assertSame('daraja', $rails->fallbackFor($out, $u));
+
+        // Cloud9 accepted a payout and failed it for good: sent once from the paybill, not refunded
+        $this->cloud9Holds('5000.00');
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '5,000'])->assertSuccessful();
+        \DB::table('ledger_accounts')->where('code', '1120')->exists() || app(Ledger::class)->account('1120');
+        \App\Models\RailOutsideMove::create(['from_account' => '1160', 'to_account' => '1120', 'amount' => 300_000, 'reason' => 'Paybill float for the test']);
+        $u->forceFill(['kyc_level' => 'basic'])->save();
+        $orders = app(\App\Ramp\RampOrders::class);
+        config(['rails.prefer_cloud9' => false]);
+        $orders->refresh($orders->confirm($orders->topUp($u, '1000')));
+        config(['rails.prefer_cloud9' => true]);
+        Http::fake([
+            self::BASE.'payout/payouts/quote/*' => Http::response(['charge' => '0.00', 'taxes' => '0.00']),
+            self::BASE.'payout/payouts/init/' => Http::response(['id' => 'C9X', 'status' => 'PENDING']),
+            self::BASE.'payout/payouts/C9X/' => Http::response(['id' => 'C9X', 'status' => 'FAILED', 'message' => 'Receiver not reachable']),
+            'sandbox.safaricom.co.ke/oauth/*' => Http::response(['access_token' => 't', 'expires_in' => 3599]),
+            'sandbox.safaricom.co.ke/mpesa/b2c/*' => Http::response(['ConversationID' => 'AG_1', 'OriginatorConversationID' => 'OC_1', 'ResponseCode' => '0']),
+        ]);
+        $o = $orders->confirm($orders->quote($u->fresh(), 'phone', ['phone' => '0722000000'], '300', null, 'wallet'));
+        $this->travel(2)->minutes();
+        $o = $orders->refresh($o);
+        $again = RailRequest::find($o->payout_request_id);
+        $this->assertSame(['paying', 'daraja', 'cloud9'], [$o->status, $again->rail, $again->meta['resent_from']]);
+        $this->assertStringEndsWith(':again', $again->reference);
+        $this->assertCount(1, Http::recorded(fn (Request $r) => str_contains($r->url(), 'b2c')));
+        $this->assertStringNotContainsStringIgnoringCase('cloud9', json_encode($o->timeline));
+
+        // Switched off by the sys admin (password, reason): no backup any more
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->get('/admin/rails')->assertOk()->assertSee("Cloud9's backup · Money in", false)->assertSee("Cloud9's backup · Money out", false);
+        $this->post('/admin/rails/backup', ['direction' => 'in', 'state' => 'off', 'reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->post('/admin/rails/backup', ['direction' => 'in', 'state' => 'off', 'reason' => 'Paybill settlement not sorted yet'])->assertSessionHasNoErrors();
+        $this->assertFalse(\App\Integrations\Rails::backupOn('in'));
+        $this->assertNull($rails->fallbackFor($collect, $u));
+        $this->get('/admin/rails')->assertSee('Paybill settlement not sorted yet');
+    }
+
+    public function test_owner_funds_that_were_one_persons_money_move_to_their_wallet_once_with_full_metadata(): void
+    {
+        $this->cloud9Holds('6005.00');
+        $dennis = User::factory()->create(['phone' => '0717492048', 'name' => 'Dennis Kibet']);
+        $dennis->forceFill(['handle' => 'dennis.kibet'])->save();
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '5', '--note' => 'Opening balance'])->assertSuccessful();
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '6,000', '--note' => 'From denniskibett Cloud9 wallet'])->assertSuccessful();
+        [$j1, $j2] = \App\Models\LedgerJournal::where('type', 'owner_funding')->orderBy('id')->pluck('id')->all();
+        $this->assertSame('9P45PP4B', \App\Models\LedgerJournal::find($j2)->meta['cloud9']['wallet_id']);   // funding keeps Cloud9's state too
+
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '6,005', '--from-journal' => [$j1, $j2], '--reason' => 'short', '--requested-by' => 'Dennis'])->assertFailed();
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '7,000', '--from-journal' => [$j1, $j2], '--reason' => 'Sent from his own Cloud9 wallet', '--requested-by' => 'Dennis Kibet'])->assertFailed();
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '6,005', '--from-journal' => [$j1, $j2], '--reason' => 'Sent from his own Cloud9 wallet', '--requested-by' => 'Dennis Kibet', '--refs' => 'C9 transfers'])->assertSuccessful();
+        $this->artisan('ledger:fund-to-wallet', ['wallet' => '@dennis.kibet', 'amount' => '1', '--from-journal' => [$j2], '--reason' => 'Sent from his own Cloud9 wallet', '--requested-by' => 'Dennis Kibet'])->assertFailed();   // once
+
+        $this->assertSame(600_500, app(\App\Ramp\RampOrders::class)->walletBalance($dennis));
+        $this->assertSame(0, app(Ledger::class)->account('3100')->fresh()->natural());
+        $j = \App\Models\LedgerJournal::where('type', 'owner_funds_to_wallet')->sole();
+        foreach (['from_journals', 'from_journals_detail', 'reason', 'requested_by', 'to_handle', 'to_phone', 'via', 'server_account', 'host', 'at_utc', 'at_nairobi', 'cloud9'] as $k) {
+            $this->assertArrayHasKey($k, $j->meta, $k);
+        }
+        $this->assertSame([$j1, $j2], $j->meta['from_journals']);
+        $this->assertSame('6005.00', $j->meta['cloud9']['current_balance']);
+        $this->assertSame('paid', RampOrder::where('user_id', $dennis->id)->sole()->status);
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
     }
 }
