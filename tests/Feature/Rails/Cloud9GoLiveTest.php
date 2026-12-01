@@ -172,4 +172,15 @@ class Cloud9GoLiveTest extends TestCase
         $this->assertSame(12, $req->fresh()->checks);
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'payouts/init'));
     }
+
+    public function test_payment_webhooks_still_land_while_the_site_is_in_maintenance(): void
+    {
+        $this->artisan('down');
+        try {
+            $this->get('/login')->assertStatus(503);
+            $this->postJson('/rails/cloud9/callback', ['event_type' => 'PAYOUT', 'id' => 'NOPE'], ['X-Cloud9-Callback-Secret' => 'out-secret'])->assertOk();
+        } finally {
+            $this->artisan('up');
+        }
+    }
 }
