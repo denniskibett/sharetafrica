@@ -9,7 +9,8 @@ class RailRoute extends Model
 {
     /** movement => [label, what it covers] */
     public const MOVEMENTS = [
-        'collect' => ['Add money · M-PESA prompt', 'Wallet top-ups and payments collected by STK push'],
+        'collect' => ['Personal money in', 'Top-ups and payments collected into personal wallets (M-PESA prompt)'],
+        'collect_business' => ['Business money in', 'Shop sales, payment links and API payment requests into business wallets'],
         'payout_phone' => ['Send to an M-PESA number', 'Sends, withdrawals and refunds to a phone (B2C)'],
         'payout_b2b' => ['Pay a paybill or till', 'Bills and merchants (B2B)'],
         'payout_bank' => ['Pay a bank account', 'Through the bank’s M-PESA paybill'],

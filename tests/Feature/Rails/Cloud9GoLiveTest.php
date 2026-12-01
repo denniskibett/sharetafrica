@@ -280,4 +280,29 @@ class Cloud9GoLiveTest extends TestCase
         $this->assertSame($o2->sharetReference(), $o2->reference());
         $this->assertNull($o2->networkReference());
     }
+
+    public function test_personal_wallets_can_run_on_the_paybill_while_businesses_stay_on_cloud9(): void
+    {
+        $rails = app(\App\Integrations\Rails::class);
+        $person = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $co = \App\Models\Company::create(['name' => 'Kamau Logistics Ltd', 'status' => true]);
+        $shop = $co->walletUser();
+
+        // Only the personal routes are switched to the paybill: businesses keep the default (Cloud9), never the personal route
+        foreach (['collect', 'payout_phone', 'payout_b2b', 'payout_bank'] as $m) {
+            \App\Models\RailRoute::create(['movement' => $m, 'rail' => 'daraja', 'fallback' => 'cloud9', 'audience' => 'everyone']);
+        }
+        $this->assertSame(['daraja', 'daraja', 'daraja'], [$rails->collecting($person), $rails->paying($person, 'phone'), $rails->paying($person, 'bank')]);
+        $this->assertSame(['cloud9', 'cloud9', 'cloud9'], [$rails->collecting($shop), $rails->paying($shop, 'phone'), $rails->paying($shop, 'paybill')]);
+
+        // A business route of its own wins for business money in
+        \App\Models\RailRoute::create(['movement' => 'collect_business', 'rail' => 'simulator', 'audience' => 'everyone']);
+        $this->assertSame('simulator', $rails->collecting($shop));
+        $this->assertSame('daraja', $rails->collecting($person));
+
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Personal money in')->assertSee('Business money in');
+    }
 }
