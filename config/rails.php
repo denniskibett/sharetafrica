@@ -60,6 +60,17 @@ return [
     // …and money out Cloud9 refuses goes out from the paybill (B2C/B2B), when it has the initiator and float
     'payout_fallback' => env('RAIL_PAYOUT_FALLBACK', 'daraja'),
 
+    // Where Cloud9 sends webhooks. Empty = this site's own /rails/cloud9/callback. A laptop copy sets the live URL here
+    // (Cloud9 refuses non-public addresses) and settles its payments by status checks.
+    'cloud9_callback_url' => env('CLOUD9_CALLBACK_URL'),
+    // cloud9:watch (every 10 minutes): warn when what 1160 can still pay out drops below this (cents), and alert when
+    // Cloud9's balance and the books differ by more than the tolerance (cents) on two runs in a row
+    'cloud9_low_float' => (int) env('CLOUD9_LOW_FLOAT', 500_000),
+    'cloud9_gap_tolerance' => (int) env('CLOUD9_GAP_TOLERANCE', 100),
+    // A payment the rail still calls pending is asked about every minute for its first 10 checks, then one minute
+    // less often each time, up to this many minutes apart (a stuck payout no longer costs one API call a minute)
+    'status_check_max_minutes' => 15,
+
     // Cloud9 carries every payment once its key is in Integrations › Cloud9 (routes on Payment rails still win)
     'prefer_cloud9' => (bool) env('RAIL_PREFER_CLOUD9', true),
 

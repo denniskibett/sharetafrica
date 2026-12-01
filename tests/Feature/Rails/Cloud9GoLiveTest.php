@@ -1,0 +1,175 @@
+<?php
+
+namespace Tests\Feature\Rails;
+
+use App\Integrations\Cloud9\Cloud9Rail;
+use App\Ledger\Invariants;
+use App\Ledger\Ledger;
+use App\Models\Integration;
+use App\Models\RailRequest;
+use App\Models\RampOrder;
+use App\Models\SupportCase;
+use App\Models\User;
+use Database\Seeders\LedgerAccountSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/** What going live on Cloud9 needs: recording the money Sharet funds it with, the callback address, clear refusals, card disputes. */
+class Cloud9GoLiveTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const BASE = 'https://sandbox-wallets.cloud9.money/api/v1/';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['rails.default' => 'simulator', 'rails.simulator.delay' => 0, 'rails.collect_only_for' => []]);
+        $this->seed([LedgerAccountSeeder::class]);
+        Integration::create(['company_id' => null, 'provider' => 'cloud9', 'enabled' => true, 'credentials' => [
+            'environment' => 'sandbox', 'api_key' => 'tokenTestabc', 'payin_secret' => 'in-secret', 'payout_secret' => 'out-secret',
+            'chargeback_secret' => 'cb-secret', 'wallet_id' => '9P45PP4B',
+        ]]);
+    }
+
+    private function cloud9Holds(string $balance): void
+    {
+        Http::fake([self::BASE.'wallets/' => Http::response(['results' => [['wallet_id' => '9P45PP4B', 'currency' => 'KES', 'wallet_type' => 'MAIN', 'current_balance' => $balance]]])]);
+    }
+
+    public function test_funding_cloud9_is_recorded_from_owner_funds_and_never_beyond_what_cloud9_holds(): void
+    {
+        $this->cloud9Holds('50000.00');
+        $ledger = app(Ledger::class);
+
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '60,000'])->assertFailed();
+        $this->assertSame(0, $ledger->account('1160')->fresh()->natural());
+
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '50,000', '--note' => 'owner deposit'])->assertSuccessful();
+        $this->assertSame(5_000_000, $ledger->account('1160')->fresh()->natural());
+        $this->assertSame(5_000_000, $ledger->account('3100')->fresh()->natural());
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '1'])->assertFailed();   // books already match Cloud9
+
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '10,000', '--withdraw' => true])->assertSuccessful();
+        $this->assertSame(4_000_000, $ledger->account('1160')->fresh()->natural());
+        $this->artisan('ledger:fund', ['account' => '2900', 'amount' => '10'])->assertFailed();   // not a rail account
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+    }
+
+    public function test_a_wallet_payout_waits_for_funding_then_leaves_from_the_funded_float(): void
+    {
+        $this->cloud9Holds('5000.00');
+        Http::fake([
+            self::BASE.'payout/payouts/quote/*' => Http::response(['charge' => '0.00', 'taxes' => '0.00']),
+            self::BASE.'payout/payouts/init/' => Http::response(['id' => 'QRJ8Q7W7', 'status' => 'PENDING']),
+        ]);
+        $u = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $u->forceFill(['kyc_level' => 'basic'])->save();
+        $orders = app(\App\Ramp\RampOrders::class);
+        config(['rails.prefer_cloud9' => false]);
+        $orders->refresh($orders->confirm($orders->topUp($u, '500')));   // simulator money in, so 1160 has nothing yet
+        config(['rails.prefer_cloud9' => true]);
+
+        $q = $orders->quote($u->fresh(), 'phone', ['phone' => '0722000000'], '100', null, 'wallet');
+        $this->expectsFloatLow(fn () => $orders->confirm($q));
+
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '5,000'])->assertSuccessful();
+        $this->assertSame('paying', $orders->confirm($orders->quote($u->fresh(), 'phone', ['phone' => '0722000000'], '100', null, 'wallet'))->status);
+    }
+
+    private function expectsFloatLow(callable $fn): void
+    {
+        try {
+            $fn();
+            $this->fail('Expected the payout to wait for float.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertStringContainsString('float is low', json_encode($e->errors()));
+        }
+    }
+
+    public function test_the_callback_address_can_point_at_the_live_site_and_cloud9_refusals_say_why(): void
+    {
+        $this->assertStringEndsWith('/rails/cloud9/callback', Cloud9Rail::callbackUrl());
+        config(['rails.cloud9_callback_url' => 'https://sharet.africa/rails/cloud9/callback']);
+        $this->assertSame('https://sharet.africa/rails/cloud9/callback', Cloud9Rail::callbackUrl());
+
+        Http::fake([self::BASE.'payin/deposits/init/' => Http::response(['callback_url' => ['The callback URL must be a public address.']], 400)]);
+        $req = RailRequest::create(['rail' => 'cloud9', 'kind' => 'collect', 'reference' => 'r-1', 'amount' => 5000, 'currency' => 'KES', 'party' => '254712345678', 'status' => 'pending', 'meta' => []]);
+        $r = app(Cloud9Rail::class)->collect($req);
+        $this->assertSame('failed', $r->status);
+        $this->assertStringContainsString('must be a public address', $r->message);
+        Http::assertSent(fn (Request $r) => $r['callback_url'] === 'https://sharet.africa/rails/cloud9/callback');
+    }
+
+    public function test_a_card_dispute_is_kept_and_raises_a_case_without_booking_anything(): void
+    {
+        $u = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $req = RailRequest::create(['rail' => 'cloud9', 'kind' => 'collect', 'reference' => 'r-2', 'provider_reference' => 'DEP123', 'amount' => 100000, 'currency' => 'KES', 'party' => '254712345678', 'status' => 'succeeded', 'meta' => ['method' => 'card', 'checkout_id' => 'CHK9']]);
+        $order = RampOrder::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $u->id, 'rail' => 'cloud9', 'destination_type' => 'wallet', 'destination' => ['wallet' => 'Sharet wallet'],
+            'payer_phone' => '254712345678', 'funding' => 'mpesa', 'amount' => 100000, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => 100000, 'currency' => 'KES', 'status' => 'paid', 'quote_expires_at' => now(), 'collect_request_id' => $req->id, 'timeline' => []]);
+        $before = app(Ledger::class)->account('1160')->fresh()->natural();
+
+        $this->postJson('/rails/cloud9/callback', ['event_type' => 'CHARGEBACK', 'chargeback_id' => 'CB1', 'checkout_id' => 'CHK9', 'status' => 'PENDING', 'amount' => '1000.00', 'total_debited' => '1015.00', 'reason' => 'fraudulent'], ['X-Cloud9-Callback-Secret' => 'wrong'])->assertStatus(401);
+        $this->postJson('/rails/cloud9/callback', ['event_type' => 'CHARGEBACK', 'chargeback_id' => 'CB1', 'checkout_id' => 'CHK9', 'status' => 'PENDING', 'amount' => '1000.00', 'total_debited' => '1015.00', 'reason' => 'fraudulent'], ['X-Cloud9-Callback-Secret' => 'cb-secret'])->assertOk();
+        $this->postJson('/rails/cloud9/callback', ['event_type' => 'CHARGEBACK', 'chargeback_id' => 'CB1', 'checkout_id' => 'CHK9', 'status' => 'PENDING', 'amount' => '1000.00', 'total_debited' => '1015.00', 'reason' => 'fraudulent'], ['X-Cloud9-Callback-Secret' => 'cb-secret'])->assertOk();
+
+        $this->assertSame(1, SupportCase::where('ramp_order_id', $order->id)->where('reason', 'CARD_CHARGEBACK')->count());
+        $this->assertCount(2, $req->fresh()->meta['chargebacks']);
+        $this->assertSame($before, app(Ledger::class)->account('1160')->fresh()->natural());
+    }
+
+    public function test_the_wallet_watch_warns_on_low_float_and_alerts_only_on_a_gap_seen_twice(): void
+    {
+        config(['rails.cloud9_low_float' => 1_000_000]);
+        $this->cloud9Holds('50000.00');
+        $this->artisan('ledger:fund', ['account' => '1160', 'amount' => '50,000'])->assertSuccessful();
+
+        $this->artisan('cloud9:watch')->assertSuccessful();
+        $this->assertTrue(\Cache::get('cloud9:watch')['ok']);
+        $this->assertSame(0, \Cache::get('cloud9:watch')['gap']);
+
+        // Cloud9 took KES 300 the books don't know about yet: a warning first, an alert only if it's still there
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        $this->cloud9Holds('49700.00');
+        $this->artisan('cloud9:watch')->assertSuccessful();
+        $this->assertFalse(\Cache::get('cloud9:watch')['gap_confirmed']);
+        $this->artisan('cloud9:watch')->assertFailed();
+        $this->assertTrue(\Cache::get('cloud9:watch')['gap_confirmed']);
+
+        config(['rails.cloud9_low_float' => 6_000_000]);
+        $this->artisan('cloud9:watch');
+        $this->assertTrue(\Cache::get('cloud9:watch')['low']);
+
+        $admin = User::factory()->create();
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get('/admin/rails')->assertOk()->assertSee('Wallet watch')->assertSee('Float is low')->assertSee('CHARGEBACK saved');
+    }
+
+    public function test_a_payout_stuck_at_cloud9_is_checked_less_often_and_never_resent(): void
+    {
+        Http::fake([self::BASE.'payout/payouts/STUCK1/' => Http::response(['id' => 'STUCK1', 'status' => 'PENDING'])]);
+        $u = User::factory()->create(['phone' => '0712345678', 'name' => 'Jane Wanjiru']);
+        $req = RailRequest::create(['rail' => 'cloud9', 'kind' => 'payout', 'reference' => 'r-3', 'provider_reference' => 'STUCK1', 'amount' => 10000, 'currency' => 'KES', 'party' => '254722000000', 'status' => 'pending', 'meta' => []]);
+        $order = RampOrder::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $u->id, 'rail' => 'cloud9', 'destination_type' => 'phone', 'destination' => ['phone' => '254722000000'],
+            'payer_phone' => '254712345678', 'funding' => 'wallet', 'amount' => 10000, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => 10000, 'currency' => 'KES', 'status' => 'paying', 'quote_expires_at' => now(), 'payout_request_id' => $req->id, 'timeline' => []]);
+        $this->travel(2)->minutes();
+        $orders = app(\App\Ramp\RampOrders::class);
+
+        for ($i = 0; $i < 10; $i++) {
+            $orders->refresh($order);
+            $this->travel(1)->minutes();
+        }
+        $this->assertSame(10, $req->fresh()->checks);
+        $orders->refresh($order);                // 10 checks done: the 11th waits 1 more minute
+        $this->assertSame(11, $req->fresh()->checks);
+        $orders->refresh($order);
+        $this->assertSame(11, $req->fresh()->checks);
+        $this->travel(3)->minutes();
+        $orders->refresh($order);
+        $this->assertSame(12, $req->fresh()->checks);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'payouts/init'));
+    }
+}
