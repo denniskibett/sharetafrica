@@ -359,6 +359,11 @@ class RampOrders
         if ($request && $wait && empty($request->meta['callbacks']) && $request->created_at->gt(now()->subSeconds($wait))) {
             return $order->fresh(); // the rail answers by callback: give it time before asking
         }
+        // Stuck at the rail: every minute for the first 10 checks, then one minute further apart each time (max 15)
+        if ($request && $request->checks >= 10 && $request->last_checked_at
+            && $request->last_checked_at->gt(now()->subMinutes(min($request->checks - 9, (int) config('rails.status_check_max_minutes', 15))))) {
+            return $order->fresh();
+        }
         if ($request && ! $request->final()) {
             try {
                 $this->apply($request, $this->rails->for($request->rail)->status($request), fromStatusCheck: true);

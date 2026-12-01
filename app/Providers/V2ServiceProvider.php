@@ -43,6 +43,9 @@ class V2ServiceProvider extends ServiceProvider
             // Cloud9's own records against the ledger, once Cloud9 is connected
             $schedule->command('recon:run --rail=cloud9')->dailyAt('00:40')->withoutOverlapping()
                 ->when(fn () => filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null));
+            // Cloud9's balance against the books, and low float, between reconciliations
+            $schedule->command('cloud9:watch')->everyTenMinutes()->withoutOverlapping()
+                ->when(fn () => filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null));
             $schedule->command('db:backup')->dailyAt('01:30')->timezone('Africa/Nairobi')->withoutOverlapping();
         });
     }

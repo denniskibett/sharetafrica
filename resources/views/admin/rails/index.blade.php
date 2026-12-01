@@ -107,10 +107,26 @@
       </div>
       <dl class="space-y-2 text-sm">
         <div class="flex justify-between gap-4"><dt class="text-gray-500">API key and secrets</dt><dd><a href="{{ route('integrations.index') }}" class="font-medium underline">Integrations › Cloud9</a></dd></div>
-        <div class="flex justify-between gap-4"><dt class="text-gray-500">Callback URL (PAYIN and PAYOUT)</dt><dd class="break-all text-right font-mono text-xs">{{ $callbackUrl }}</dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-gray-500">Callback URL (PAYIN, PAYOUT, CHARGEBACK)</dt><dd class="break-all text-right font-mono text-xs">{{ $callbackUrl }}</dd></div>
         <div class="flex justify-between gap-4"><dt class="text-gray-500">Callback secrets</dt><dd class="flex gap-2">@foreach ($cloud9['secrets'] as $event => $saved)<span class="rounded-full px-2 py-0.5 text-xs font-medium {{ $saved ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' }}">{{ $event }} {{ $saved ? 'saved' : 'missing' }}</span>@endforeach</dd></div>
         <div class="flex justify-between gap-4"><dt class="text-gray-500">Allow-list for the live key</dt><dd class="font-mono text-xs">this server's address</dd></div>
       </dl>
+      @if ($watch)
+        <div class="rounded-xl border p-3 text-sm {{ $watch['ok'] ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/20 dark:bg-emerald-500/5' : 'border-amber-200 bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10' }}">
+          <p class="font-semibold text-gray-900 dark:text-white">Wallet watch <span class="font-normal text-gray-500">· {{ \Carbon\Carbon::parse($watch['at'])->timezone('Africa/Nairobi')->format('j M, H:i') }}</span></p>
+          @if (! empty($watch['error']))
+            <p class="mt-1 text-amber-800 dark:text-amber-300">Could not read Cloud9: {{ $watch['error'] }}</p>
+          @else
+            <dl class="mt-2 space-y-1">
+              <div class="flex justify-between gap-4"><dt class="text-gray-500">Cloud9 holds</dt><dd class="tabular-nums">KES {{ \App\Ledger\Money::format($watch['cloud9']) }}</dd></div>
+              <div class="flex justify-between gap-4"><dt class="text-gray-500">Books (1160)</dt><dd class="tabular-nums">KES {{ \App\Ledger\Money::format($watch['books']) }}</dd></div>
+              <div class="flex justify-between gap-4"><dt class="text-gray-500">Free to pay out</dt><dd class="tabular-nums {{ $watch['low'] ? 'font-semibold text-amber-800 dark:text-amber-300' : '' }}">KES {{ \App\Ledger\Money::format($watch['can_pay']) }}</dd></div>
+            </dl>
+            @if ($watch['gap_confirmed'])<p class="mt-2 text-amber-800 dark:text-amber-300">Cloud9 and the books differ by KES {{ \App\Ledger\Money::format($watch['gap']) }}. Pause payouts until it is explained.</p>@endif
+            @if ($watch['low'])<p class="mt-2 text-amber-800 dark:text-amber-300">Float is low. Fund Cloud9, then record it: <span class="font-mono text-xs">php artisan ledger:fund 1160 &lt;amount&gt;</span></p>@endif
+          @endif
+        </div>
+      @endif
       <div class="border-t border-gray-100 pt-4 dark:border-gray-800">
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Sandbox checks <span class="font-normal text-gray-500">(no real money; payments go to your own number)</span></p>
         <div class="mt-3 flex flex-wrap gap-2">

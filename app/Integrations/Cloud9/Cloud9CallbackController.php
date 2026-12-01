@@ -23,10 +23,14 @@ class Cloud9CallbackController
         $secret = match ($event) {
             'PAYIN' => $c['payin_secret'] ?? null,
             'PAYOUT' => $c['payout_secret'] ?? null,
+            'CHARGEBACK' => $c['chargeback_secret'] ?? null,
             default => null,
         };
         if (blank($secret) || ! hash_equals((string) $secret, (string) $request->header('X-Cloud9-Callback-Secret'))) {
             return response()->json(['error' => 'Unknown callback.'], 401);
+        }
+        if ($event === 'CHARGEBACK') {
+            return $this->chargeback($request);
         }
 
         $kind = $event === 'PAYIN' ? 'collect' : 'payout';
@@ -106,6 +110,35 @@ class Cloud9CallbackController
         } catch (\App\Ledger\LedgerException $e) {
             // Ledger frozen: the payload is kept above; ramp:resolve books it once the ledger reopens
             throw_unless($e->reason === 'ledger_frozen', $e);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * A card payment disputed by the cardholder: Cloud9 has already taken the disputed amount out of the MAIN wallet.
+     * Nothing is booked automatically (the customer may already have spent it): the payload is kept on the card top-up
+     * and staff get a case to decide, and nightly reconciliation shows the gap on 1160 until they do.
+     */
+    private function chargeback(Request $request): JsonResponse
+    {
+        // Cloud9 sends chargeback_id, checkout_id, status (PENDING, REFUNDED, CANCELLED), amount, refund_fee, total_debited, reason
+        $checkout = (string) $request->input('checkout_id');
+        $req = filled($checkout) ? RailRequest::where('rail', 'cloud9')->where('kind', 'collect')
+            ->where(fn ($q) => $q->where('provider_reference', $checkout)->orWhere('meta->checkout_id', $checkout))->first() : null;
+        $order = $req ? \App\Models\RampOrder::where('collect_request_id', $req->id)->first() : null;
+        if ($req) {
+            $meta = $req->meta ?? [];
+            $meta['chargebacks'] = array_merge($meta['chargebacks'] ?? [], [['at' => now()->toIso8601String(), 'body' => $request->all()]]);
+            $req->forceFill(['meta' => $meta])->save();
+        }
+        $taken = $request->input('total_debited') ?? $request->input('amount');
+        if ($order && strtoupper((string) $request->input('status')) !== 'CANCELLED') {
+            \App\Models\SupportCase::raise($order, 'CARD_CHARGEBACK', 'The card payment for '.$order->sharetReference().' was disputed'
+                .(filled($request->input('reason')) ? ' ('.\Illuminate\Support\Str::limit((string) $request->input('reason'), 80).')' : '')
+                .($taken !== null ? '; the payment partner took KES '.$taken : '').'. Decide: recover it from the wallet, or write it off.');
+        } else {
+            report(new \RuntimeException('Cloud9 CHARGEBACK for an unknown payment: '.json_encode($request->all())));
         }
 
         return response()->json(['ok' => true]);

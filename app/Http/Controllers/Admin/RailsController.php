@@ -44,8 +44,9 @@ class RailsController extends Controller
             ],
             'legacy' => ['collect' => config('rails.collect') ?: config('rails.default'), 'payout' => config('rails.payout') ?: config('rails.default')],
             'cloud9' => ['connected' => filled($cloud9['api_key'] ?? null), 'environment' => $cloud9['environment'] ?? 'sandbox',
-                'secrets' => ['PAYIN' => filled($cloud9['payin_secret'] ?? null), 'PAYOUT' => filled($cloud9['payout_secret'] ?? null)]],
-            'callbackUrl' => route('rails.cloud9.callback'),
+                'secrets' => ['PAYIN' => filled($cloud9['payin_secret'] ?? null), 'PAYOUT' => filled($cloud9['payout_secret'] ?? null), 'CHARGEBACK' => filled($cloud9['chargeback_secret'] ?? null)]],
+            'callbackUrl' => \App\Integrations\Cloud9\Cloud9Rail::callbackUrl(),
+            'watch' => \Illuminate\Support\Facades\Cache::get(\App\Console\Commands\Cloud9Watch::CACHE),
             'testList' => config('rails.collect_only_for'),
         ]);
     }
@@ -123,9 +124,9 @@ class RailsController extends Controller
             $res = match ($data['check']) {
                 'wallets' => $rail->http()->get('wallets/'),
                 'prompt' => $rail->http()->post('payin/deposits/init/', ['country' => 'KE', 'currency' => 'KES', 'amount' => 20, 'phone_number' => $phone,
-                    'provider' => 'MPESA-C2B', 'reference' => $ref, 'narration' => 'Sharet', 'callback_url' => route('rails.cloud9.callback')]),
+                    'provider' => 'MPESA-C2B', 'reference' => $ref, 'narration' => 'Sharet', 'callback_url' => \App\Integrations\Cloud9\Cloud9Rail::callbackUrl()]),
                 'payout' => $rail->http()->post('payout/payouts/init/', ['country' => 'KE', 'currency' => 'KES', 'amount' => 10, 'provider' => 'MPESA-B2C',
-                    'account' => $phone, 'reference' => $ref, 'narration' => 'Sharet test', 'callback_url' => route('rails.cloud9.callback')]),
+                    'account' => $phone, 'reference' => $ref, 'narration' => 'Sharet test', 'callback_url' => \App\Integrations\Cloud9\Cloud9Rail::callbackUrl()]),
                 'status' => $rail->http()->get(($data['kind'] === 'payout' ? 'payout/payouts/' : 'payin/deposits/').$data['id'].'/'),
             };
             $body = $res->json();

@@ -32,6 +32,16 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
         return 'cloud9';
     }
 
+    /**
+     * Where Cloud9 posts webhooks for a request. Cloud9 refuses anything that isn't a public address, so a copy running
+     * on a laptop points it at the live site (CLOUD9_CALLBACK_URL=https://sharet.africa/rails/cloud9/callback) and
+     * learns the outcome by status checks.
+     */
+    public static function callbackUrl(): string
+    {
+        return config('rails.cloud9_callback_url') ?: route('rails.cloud9.callback');
+    }
+
     public static function baseUrl(string $environment): string
     {
         return $environment === 'live' ? 'https://wallets.cloud9.money/api/v1/' : 'https://sandbox-wallets.cloud9.money/api/v1/';
@@ -53,7 +63,7 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
             'reference' => self::sharetReference($request),
             'narration' => 'Sharet',
             'wallet_id' => $c['wallet_id'] ?? null,
-            'callback_url' => route('rails.cloud9.callback'),
+            'callback_url' => self::callbackUrl(),
         ]));
 
         return $res->successful() && $res->json('id')
@@ -74,7 +84,7 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
             'reference' => self::clean($request->reference),   // unique per request: Cloud9 refuses a reused one when idempotency is on
             'narration' => 'Sharet '.self::sharetReference($request),
             'wallet_id' => $c['wallet_id'] ?? null,   // one MAIN wallet for everything: it mirrors ledger account 1160
-            'callback_url' => route('rails.cloud9.callback'),
+            'callback_url' => self::callbackUrl(),
         ] + $this->destination($request)));
 
         if ($res->successful() && $res->json('id')) {
@@ -165,7 +175,7 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
             'description' => 'Sharet wallet top-up',
             'wallet_id' => $this->credentials()['wallet_id'] ?? null,
             'redirect_url' => route('pay.card.return', $request->meta['order'] ?? ''),
-            'callback_url' => route('rails.cloud9.callback'),
+            'callback_url' => self::callbackUrl(),
         ]));
         if (! $res->successful() || ! $res->json('checkout_url')) {
             throw new \RuntimeException('The card page could not be opened: '.self::error($res));
@@ -326,6 +336,11 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
     private static function error(\Illuminate\Http\Client\Response $res): string
     {
         $msg = $res->json('error') ?? $res->json('errors.0.detail') ?? $res->json('detail') ?? null;
+        // Field errors come back as {"callback_url": ["The callback URL must be a public address."]}: show the first one
+        if (! is_string($msg) && is_array($res->json())) {
+            $first = collect($res->json())->first(fn ($v) => is_array($v) && is_string($v[0] ?? null));
+            $msg = $first[0] ?? null;
+        }
 
         // Customers can see this text: never the partner's name, only what went wrong
         return is_string($msg) && $msg !== '' ? mb_substr(trim(preg_replace('/\bcloud\s?9\b/i', 'the payment partner', $msg)), 0, 200) : 'error '.$res->status();
