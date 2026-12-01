@@ -127,9 +127,25 @@ class RampOrder extends Model
     /** The code to quote: the M-PESA receipt of the money that arrived, else Sharet's own reference. */
     public function reference(): string
     {
-        $id = $this->destination_type === 'wallet' ? $this->collect_request_id : $this->payout_request_id;
+        return $this->networkReference()['ref'] ?? $this->sharetReference();
+    }
 
-        return ($id ? RailRequest::find($id)?->receipt : null) ?: $this->sharetReference();
+    /**
+     * The network's own reference for this payment (the M-PESA receipt, the bank's or the card's) and the network's
+     * name, or null. Never the rail's internal id (a Cloud9 deposit or payout id): that one is for staff only
+     * (Payment rails › Activity), so customers only ever see Sharet's reference and the network's.
+     *
+     * @return array{ref: string, network: string}|null
+     */
+    public function networkReference(): ?array
+    {
+        $id = $this->destination_type === 'wallet' ? $this->collect_request_id : $this->payout_request_id;
+        $req = $id ? RailRequest::find($id) : null;
+        if (! $req || blank($req->receipt) || $req->receipt === $req->provider_reference) {
+            return null;
+        }
+
+        return ['ref' => (string) $req->receipt, 'network' => (string) ($req->meta['network'] ?? 'M-PESA')];
     }
 
     /**
