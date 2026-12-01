@@ -123,8 +123,19 @@
               <div class="flex justify-between gap-4"><dt class="text-gray-500">Free to pay out</dt><dd class="tabular-nums {{ $watch['low'] ? 'font-semibold text-amber-800 dark:text-amber-300' : '' }}">KES {{ \App\Ledger\Money::format($watch['can_pay']) }}</dd></div>
             </dl>
             @if ($watch['gap_confirmed'])<p class="mt-2 text-amber-800 dark:text-amber-300">Cloud9 and the books differ by KES {{ \App\Ledger\Money::format($watch['gap']) }}. Pause payouts until it is explained.</p>@endif
-            @if ($watch['low'])<p class="mt-2 text-amber-800 dark:text-amber-300">Float is low. Fund Cloud9, then record it: <span class="font-mono text-xs">php artisan ledger:fund 1160 &lt;amount&gt;</span></p>@endif
+            @if ($watch['low'])<p class="mt-2 text-amber-800 dark:text-amber-300">Float is low. Fund Cloud9, then record it below.</p>@endif
           @endif
+          <form method="POST" action="{{ route('admin.rails.fund') }}" class="mt-3 space-y-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+            @csrf
+            <p class="font-semibold text-gray-900 dark:text-white">Record money put into Cloud9</p>
+            <p class="text-xs text-gray-500">After you send money to Sharet's Cloud9 wallet{{ ! empty($watch['wallet_id']) ? ' ('.$watch['wallet_id'].')' : '' }}, from your own Cloud9 wallet or by M-PESA, record it here so payouts can use it. Never more than Cloud9 holds.</p>
+            <div class="flex flex-wrap gap-2">
+              <input name="amount" type="number" step="0.01" min="1" required placeholder="Amount (KES)" value="{{ old('amount', ($watch['gap'] ?? 0) > 0 ? number_format($watch['gap'] / 100, 2, '.', '') : '') }}" class="h-10 w-40 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+              <input name="note" type="text" required maxlength="200" placeholder="From my Cloud9 wallet, ref …" value="{{ old('note') }}" class="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+              <button class="{{ $dark }}"><x-heroicon-o-lock-closed class="h-4 w-4" /> Record</button>
+            </div>
+            @error('amount')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+          </form>
         </div>
       @endif
       <div class="border-t border-gray-100 pt-4 dark:border-gray-800">

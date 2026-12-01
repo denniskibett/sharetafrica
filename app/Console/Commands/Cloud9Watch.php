@@ -56,7 +56,7 @@ class Cloud9Watch extends Command
             'at' => now()->toIso8601String(), 'ok' => ! $gapAgain && $canPay >= $low,
             'environment' => $rail->credentials()['environment'] ?? 'sandbox',
             'cloud9' => $cloud9, 'cloud9_available' => $available, 'books' => $books, 'in_flight' => $inFlight,
-            'can_pay' => $canPay, 'gap' => $gap, 'gap_confirmed' => $gapAgain, 'low' => $canPay < $low, 'low_threshold' => $low,
+            'can_pay' => $canPay, 'gap' => $gap, 'gap_confirmed' => $gapAgain, 'low' => $canPay < $low, 'low_threshold' => $low, 'wallet_id' => $walletId,
         ];
         Cache::put(self::CACHE, $status, now()->addDay());
 

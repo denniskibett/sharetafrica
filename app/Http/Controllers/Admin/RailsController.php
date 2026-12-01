@@ -51,6 +51,24 @@ class RailsController extends Controller
         ]);
     }
 
+    /**
+     * Records money Sharet put into its Cloud9 wallet (e.g. sent from the owner's own Cloud9 wallet), so payouts can
+     * use it: owner funds 3100 -> 1160, never more than Cloud9 itself holds (ledger:fund), fresh password, logged.
+     */
+    public function fund(Request $request)
+    {
+        $data = $request->validate(['amount' => 'required|numeric|min:1|max:100000000', 'note' => 'required|string|max:200']);
+        $code = \Illuminate\Support\Facades\Artisan::call('ledger:fund', ['account' => '1160', 'amount' => (string) $data['amount'],
+            '--note' => strip_tags($data['note']).' (recorded by '.$request->user()->name.')', '--by' => $request->user()->id]);
+        $out = trim(\Illuminate\Support\Facades\Artisan::output());
+        if ($code !== 0) {
+            throw ValidationException::withMessages(['amount' => \Illuminate\Support\Str::afterLast($out, "\n") ?: 'Could not record it.']);
+        }
+        \Illuminate\Support\Facades\Artisan::call('cloud9:watch');
+
+        return back()->with('status', 'Recorded KES '.number_format((float) $data['amount'], 2).' put into Cloud9. Payouts can use it now.');
+    }
+
     /** One person proposes a route change, with a reason. Nothing moves until someone else approves it. */
     public function propose(Request $request)
     {

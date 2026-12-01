@@ -27,6 +27,15 @@ class Cloud9CallbackController
             default => null,
         };
         if (blank($secret) || ! hash_equals((string) $secret, (string) $request->header('X-Cloud9-Callback-Secret'))) {
+            // Enough to see why, never a secret: which of our secrets (if any) the header matches, and the body's shape
+            $sent = (string) $request->header('X-Cloud9-Callback-Secret');
+            \Illuminate\Support\Facades\Log::warning('Cloud9 callback refused', [
+                'event_type' => mb_substr((string) $request->input('event_type'), 0, 40), 'content_type' => $request->header('Content-Type'),
+                'header_sent' => $sent !== '', 'header_matches' => collect(['payin_secret', 'payout_secret', 'chargeback_secret'])
+                    ->filter(fn ($k) => filled($c[$k] ?? null) && hash_equals((string) $c[$k], $sent))->values()->all(),
+                'keys' => array_slice(array_keys($request->all()), 0, 40), 'ip' => $request->ip(),
+            ]);
+
             return response()->json(['error' => 'Unknown callback.'], 401);
         }
         if ($event === 'CHARGEBACK') {
