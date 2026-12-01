@@ -49,6 +49,25 @@ The integration contract is `docs/v2/INTEGRATION.md`; the public explainer is th
 | ✓ | **Money in Cloud9 can't take goes to Sharet's own M-PESA paybill** (you decided, 21 Nov): an M-PESA prompt Cloud9 refuses before accepting is sent from the paybill instead. Not card top-ups (M-PESA has no card); never after a timeout. | Built | `config/rails.php` `collect_fallback` |
 | ☐ | **Two people to switch a rail**, and fallback only when a rail refuses before accepting (never after a timeout). | Built | System › Payment rails |
 
+## 0g. Settlement and Sharet Pay (1 Dec; designs to draw on the canvas, nothing built)
+
+Every business payment goes through the business's Sharet wallet (one reference, one ledger, one receipt); the rails
+only move money at the edges. Customer → business: Sharet wallet (free), M-PESA prompt or the shop's own account number
+(Cloud9, paybill as backup), card (Cloud9). Business → person and business → business: Sharet wallet (free, instant),
+M-PESA, paybill, till (Cloud9), bank (its paybill on Cloud9; PesaLink when Cloud9 has it live). Settlement: the business
+wallet → the business's own verified account.
+
+| ✓ | Decision | Now | To change |
+|---|---|---|---|
+| ✓ | **The business pays the settlement charge** (you decided, 1 Dec), shown before it confirms. | Not built: today the fee comes out of the balance (`Sales::settle`) | `app/Merchant/Sales.php` |
+| ✓ | **Changing where settlements go needs the owner's PIN and waits 24 hours** (you decided, 1 Dec), with a staff flag on the dashboard (who, when, device, IP, old → new masked; staff can freeze it within the 24 hours to find out why) and an SMS and email to the owner when it's asked for. | Not built: today a PIN saves it at once | `app/Merchant/Shop.php` `saveSettlement` |
+| ☐ | **One settlement account per business:** the one staff check at business verification (bank, paybill or till in the registered name) is the one money is sent to; app and dashboard both show and change it. Today the dashboard's KYB account is never used and the app pays whatever bank or phone was typed with a PIN. | Not built | `CompanySettingsController`, `Shop::saveSettlement` |
+| ☐ | **Settle only cleared money (a holdback):** card sales until Cloud9 has cleared them, and refunds still waiting, stay in the wallet; the rest settles. Optional "keep at least KES X". | Not built: today the whole balance settles | `app/Merchant/Sales.php` `settle` |
+| ☐ | **Automatic settlement on at 17:00 Nairobi** for businesses that chose an account (today `MERCHANT_AUTO_SETTLE` is off, so nothing settles automatically, and shops with no tills are skipped), plus **Settle now** in the app and on the dashboard. | Not built | `config/merchant.php`, `routes/console.php` |
+| ☐ | **Split business payouts on Payment rails** into own-account settlement, business → person and business → business, so each has its own rail and fallback (today every payout from a business wallet is one "settlement" kind). | Not built | `app/Integrations/Rails.php` `movement()`, `RailRoute::MOVEMENTS` |
+| ☐ | **The same business screens in the app and on the dashboard:** Get paid (account number, QR, links, today's sales), Pay (one payment or a batch to a Sharet wallet, M-PESA, paybill, till, bank), Settlement (account, schedule, Settle now, history), Approvals (batches and API settlements together). Today the dashboard's business menu items lead to "Coming soon". | To design | canvas page *Settlement & Sharet Pay* |
+| ☐ | **Rail-neutral words** where the rail could be Cloud9 or the paybill: "mobile money" and "bank", not "M-PESA", on staff and business screens. | Not built | `RailRoute::MOVEMENTS`, merchant and company settings screens |
+
 ## 0e. Revenue share and markup (you decided, 22 Nov)
 
 | ✓ | Decision | Built | Where |
