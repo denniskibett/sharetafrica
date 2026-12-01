@@ -130,7 +130,7 @@ class RailsController extends Controller
     {
         $data = $request->validate(['check' => 'required|in:wallets,prompt,payout,status', 'id' => 'nullable|string|max:20', 'kind' => 'nullable|in:deposit,payout']);
         $c = (array) Integrations::credentials('cloud9');
-        if (($c['environment'] ?? 'sandbox') !== 'sandbox' && $data['check'] !== 'wallets') {
+        if (($c['environment'] ?? 'sandbox') !== 'sandbox' && ! in_array($data['check'], ['wallets', 'status'], true)) {   // live: read-only checks only
             throw ValidationException::withMessages(['check' => 'Test payments run only against the Cloud9 sandbox.']);
         }
         $phone = preg_replace('/\D/', '', (string) $request->user()->phone);
