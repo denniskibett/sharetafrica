@@ -22,6 +22,38 @@ class Integration extends Model
 
     protected $hidden = ['credentials'];
 
+    /**
+     * Credentials saved under another APP_KEY (a database copied from another server) can't be read: they count as
+     * empty, so nothing uses them and the Integrations page still opens; saving the card again re-encrypts it here.
+     */
+    public function getAttribute($key)
+    {
+        if ($key !== 'credentials') {
+            return parent::getAttribute($key);
+        }
+        try {
+            return parent::getAttribute($key);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return null;
+        }
+    }
+
+    /** Whether the saved credentials were encrypted with a different APP_KEY (unreadable here). */
+    public function unreadable(): bool
+    {
+        $raw = $this->getAttributes()['credentials'] ?? null;
+        if (blank($raw)) {
+            return false;
+        }
+        try {
+            decrypt($raw, false);
+
+            return false;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return true;
+        }
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

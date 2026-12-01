@@ -165,8 +165,8 @@ class IntegrationController extends Controller
             'values' => $row?->publicValues() ?? [],
             'saved_secrets' => $row?->savedSecrets() ?? [],
             'last_tested_at' => $row?->last_tested_at?->diffForHumans(),
-            'last_test_ok' => $row?->last_test_ok,
-            'last_test_message' => $row?->last_test_message,
+            'last_test_ok' => $row?->unreadable() ? false : $row?->last_test_ok,
+            'last_test_message' => $row?->unreadable() ? 'Its keys were saved on another server (different APP_KEY) and can\'t be read here: enter them again and save.' : $row?->last_test_message,
             'updated_at' => $row?->updated_at?->timezone('Africa/Nairobi')->format('j M Y, H:i'),
         ];
     }

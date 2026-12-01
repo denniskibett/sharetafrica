@@ -183,4 +183,33 @@ class Cloud9GoLiveTest extends TestCase
             $this->artisan('up');
         }
     }
+
+    public function test_staff_record_money_put_into_cloud9_from_the_payment_rails_page(): void
+    {
+        $this->cloud9Holds('20000.00');
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->artisan('cloud9:watch');
+        $this->get('/admin/rails')->assertOk()->assertSee('Record money put into Cloud9')->assertSee('9P45PP4B')->assertSee('value="20000.00"', false);
+
+        $this->post('/admin/rails/fund', ['amount' => '25000', 'note' => 'From my Cloud9 wallet'])->assertSessionHasErrors('amount');
+        $this->post('/admin/rails/fund', ['amount' => '20000', 'note' => 'From my Cloud9 wallet'])->assertSessionHasNoErrors();
+        $this->assertSame(2_000_000, app(Ledger::class)->account('1160')->fresh()->natural());
+        $this->assertSame(0, \Cache::get('cloud9:watch')['gap']);
+    }
+
+    public function test_cards_saved_under_another_app_key_open_and_ask_for_their_keys_again(): void
+    {
+        \DB::table('integrations')->insert(['provider' => 'kenyasms', 'company_id' => null, 'enabled' => true, 'credentials' => (new \Illuminate\Encryption\Encrypter(random_bytes(32), 'aes-256-cbc'))->encrypt(json_encode(['api_key' => 'x']), false),
+            'created_at' => now(), 'updated_at' => now()]);
+        $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $res = $this->actingAs($admin)->getJson('/integrations')->assertOk();
+        $card = collect($res->json('providers'))->firstWhere('key', 'kenyasms');
+        $this->assertStringContainsString('saved on another server', $card['last_test_message']);
+        $this->assertNull(\App\Services\Integrations::credentials('kenyasms'));
+    }
 }
