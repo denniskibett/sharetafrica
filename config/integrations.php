@@ -109,7 +109,7 @@ return [
     'kenyasms' => [
         'name' => 'KenyaSMS',
         'category' => 'Messaging',
-        'description' => 'Every Sharet SMS: KenyaSMS on the SHARETENT account, sender SHARETENT. The only SMS provider (no fallback). KENYASMS_KEY in .env, when set, wins over the key here.',
+        'description' => 'Every Sharet SMS: KenyaSMS on the SHARETENT account, sender SHARETENT. The only SMS provider (no fallback). The key saved here wins; KENYASMS_KEY in .env is only a fallback.',
         'color' => '#0EA5E9',
         'logo' => 'images/integrations/kenyasms.png',
         'fields' => [

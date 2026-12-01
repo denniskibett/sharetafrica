@@ -24,29 +24,37 @@ class KenyaSmsOnlyTest extends TestCase
         config(['sms.default' => 'kenyasms', 'sms.kenyasms.api_key' => 'ks_live_env', 'sms.kenyasms.base_url' => 'https://kenyasms.com/api/v1']);
     }
 
-    public function test_sms_go_through_kenyasms_as_sharetent_with_the_env_key(): void
+    public function test_sms_go_through_kenyasms_as_sharetent_with_the_card_key(): void
     {
         Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
-        // A card with another key and sender: .env's key wins and the sender is always SHARETENT
+        // A card with its own key and another sender: the card's key wins over .env and the sender is always SHARETENT
         Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
             'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'OTHERNAME']]);
 
         $this->assertTrue(Sms::send('254717492048', 'Hello', 'k1'));
         Http::assertSent(fn (Request $r) => $r->url() === 'https://kenyasms.com/api/v1/sms/send'
-            && $r->header('Authorization')[0] === 'Bearer ks_live_env'
+            && $r->header('Authorization')[0] === 'Bearer ks_card'
             && $r['sender_id'] === 'SHARETENT' && $r['recipient'] === '254717492048' && $r['idempotency_key'] === 'k1');
         Http::assertSentCount(1);
     }
 
-    public function test_the_card_key_is_used_only_when_env_has_none(): void
+    public function test_the_card_key_alone_turns_sms_on_without_anything_in_env(): void
     {
-        config(['sms.kenyasms.api_key' => null]);
+        config(['sms.kenyasms.api_key' => null, 'sms.default' => 'log']);
         Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
         Integration::create(['company_id' => null, 'provider' => 'kenyasms', 'enabled' => true,
             'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_card', 'sender_id' => 'SHARETENT']]);
 
         $this->assertTrue(Sms::send('254717492048', 'Hi'));
         Http::assertSent(fn (Request $r) => $r->header('Authorization')[0] === 'Bearer ks_card' && $r['sender_id'] === 'SHARETENT');
+        $this->assertTrue(KenyaSms::ready());
+    }
+
+    public function test_the_env_key_is_the_fallback_when_the_card_has_none(): void
+    {
+        Http::fake(['kenyasms.com/*' => Http::response(['success' => true])]);
+        $this->assertTrue(Sms::send('254717492048', 'Hi'));
+        Http::assertSent(fn (Request $r) => $r->header('Authorization')[0] === 'Bearer ks_live_env');
     }
 
     public function test_a_failed_send_stays_failed_and_nothing_else_is_tried(): void
