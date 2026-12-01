@@ -43,13 +43,20 @@ final class Receipt
         if (! in_array($order->status, ['paid', 'refunded'], true) || $order->amount < config('pricing.receipt_email_min')) {
             return;
         }
-        foreach (array_filter([$order->sender, $order->recipient_user_id ? User::find($order->recipient_user_id) : null]) as $person) {
-            try {
-                $p = $order->present($person);
-                Mail::to($person->email)->send(SharetMail::transactionReceipt($order, $person)
-                    ->attachData(self::pdf($order, $person)->output(), 'sharet-receipt-'.$order->sharetReference().'.pdf', ['mime' => 'application/pdf']));
-            } catch (Throwable $e) {
-                report($e); // a receipt that fails to send must never touch the payment
+        foreach (array_filter([$order->sender, $order->recipient_user_id ? User::find($order->recipient_user_id) : null]) as $party) {
+            // A business wallet has no inbox of its own: its owners (directors) get it, in that business's thread
+            $business = $party->is_business_wallet && $party->company_id ? \App\Models\Company::find($party->company_id) : null;
+            $business && \App\Business\Team::ensureOwner($business);   // the person who registered it, if no team yet
+            $people = $business
+                ? User::whereIn('id', \App\Models\BusinessMember::where('company_id', $business->id)->where('role', 'owner')->pluck('user_id'))->get()
+                : collect([$party]);
+            foreach ($people as $person) {
+                try {
+                    Mail::to($person->email)->send(SharetMail::transactionReceipt($order, $party, $person, $business)
+                        ->attachData(self::pdf($order, $party)->output(), 'sharet-receipt-'.$order->sharetReference().'.pdf', ['mime' => 'application/pdf']));
+                } catch (Throwable $e) {
+                    report($e); // a receipt that fails to send must never touch the payment
+                }
             }
         }
     }

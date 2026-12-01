@@ -190,11 +190,11 @@ class WalletPaymentsTest extends TestCase
         \Illuminate\Support\Facades\Mail::assertNothingSent(); // below the threshold
 
         $this->settle($this->orders->confirm($this->orders->topUp($jane, '2,000')));
-        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SharetMail::class, fn ($m) => $m->hasTo($jane->email) && str_contains($m->subjectLine, 'You received KES 2,000.00'));
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SharetMail::class, fn ($m) => $m->hasTo($jane->email) && $m->subjectLine === 'Your payments on Sharet' && str_contains($m->data['preheader'], 'Received KES 2,000.00'));
 
         $t = $this->orders->transfer($jane, '@'.Handle::for($juma), '1,500');
-        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SharetMail::class, fn ($m) => $m->hasTo($juma->email) && str_contains($m->subjectLine, 'You received KES 1,500.00'));
-        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SharetMail::class, fn ($m) => $m->hasTo($jane->email) && str_contains($m->subjectLine, 'You sent KES 1,500.00'));
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SharetMail::class, fn ($m) => $m->hasTo($juma->email) && str_contains($m->data['preheader'], 'Received KES 1,500.00'));
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SharetMail::class, fn ($m) => $m->hasTo($jane->email) && str_contains($m->data['preheader'], 'Sent KES 1,500.00'));
 
         $lines = $t->receipt($jane);
         $this->assertSame('Juma Otieno (@juma.otieno)', $lines['Recipient']);

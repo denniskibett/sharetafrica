@@ -20,6 +20,19 @@ class SharetMail extends Mailable
 
     public function __construct(public string $subjectLine, public array $data, public ?string $replyToAddress = null) {}
 
+    /** Set on payment emails: [this email's id, the running thread's id] so mail apps keep one thread per wallet. */
+    public ?array $thread = null;
+
+    public function headers(): \Illuminate\Mail\Mailables\Headers
+    {
+        if (! $this->thread) {
+            return new \Illuminate\Mail\Mailables\Headers;
+        }
+        [$id, $root] = $this->thread;
+
+        return new \Illuminate\Mail\Mailables\Headers(messageId: $id, references: [$root], text: ['In-Reply-To' => '<'.$root.'>']);
+    }
+
     public function envelope(): Envelope
     {
         return new Envelope(
@@ -33,13 +46,22 @@ class SharetMail extends Mailable
         return new Content(view: 'emails.message', with: $this->data + ['subjectLine' => $this->subjectLine]);
     }
 
-    /** A finished payment above the receipt threshold (App\Support\Receipt), with the PDF attached. */
-    public static function transactionReceipt(\App\Models\RampOrder $order, User $viewer): self
+    /**
+     * A finished payment above the receipt threshold (App\Support\Receipt), with the PDF attached. Every payment email
+     * of one wallet runs in ONE thread per person: their personal wallet, or each business they own (same subject,
+     * References / In-Reply-To pointing at that wallet's thread). $viewer = whose side the receipt shows (the business
+     * wallet for a business); $to = the person it goes to.
+     */
+    public static function transactionReceipt(\App\Models\RampOrder $order, User $viewer, ?User $to = null, ?\App\Models\Company $business = null): self
     {
+        $to ??= $viewer;
         $p = $order->present($viewer);
         $in = $p['incoming'] || $p['top_up'];
+        $subject = $business ? $business->name.' · payments on Sharet' : 'Your payments on Sharet';
+        $scope = $business ? 'c'.$business->id : 'p';
+        $domain = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'sharet.africa';
 
-        return new self(($in ? 'You received ' : 'You sent ').'KES '.$p[$in ? 'amount' : 'total'].' · '.$order->reference(), [
+        $mail = new self($subject, [
             'preheader' => $p['title'].' · '.$p['state']['label'],
             'eyebrow' => 'Sharet receipt',
             'heading' => ($in ? '+ KES ' : '− KES ').$p[$in ? 'amount' : 'total'],
@@ -47,6 +69,10 @@ class SharetMail extends Mailable
             'details' => $order->receipt($viewer),
             'after' => ['If you did not make this payment, reply to this email straight away.'],
         ]);
+        $mail->data['preheader'] = ($in ? 'Received ' : 'Sent ').'KES '.$p[$in ? 'amount' : 'total'].' · '.$order->reference().' · '.$mail->data['preheader'];
+        $mail->thread = ['pay-'.$order->uuid.'-'.$order->status.'-'.$to->id.'@'.$domain, 'payments-'.$scope.'-'.$to->id.'@'.$domain];
+
+        return $mail;
     }
 
     /** Contact form audience codes (HomeController::storeContact) as people read them. */
