@@ -78,8 +78,9 @@ class Integrations
             // This server's own mail service (127.0.0.1): no STARTTLS on the loopback hop (its certificate names another
             // site on the server); the mail service encrypts its own delivery onwards. Any other host keeps TLS.
             'mail.mailers.smtp.auto_tls' => ! in_array(strtolower((string) $c['host']), ['127.0.0.1', 'localhost', '::1'], true),
-            'mail.mailers.smtp.username' => $c['username'] ?? null,
-            'mail.mailers.smtp.password' => $c['password'] ?? null,
+            // "null" copied from an old .env (MAIL_USERNAME=null) is no login: the local mail service needs none
+            'mail.mailers.smtp.username' => in_array(strtolower(trim((string) ($c['username'] ?? ''))), ['', 'null'], true) ? null : $c['username'],
+            'mail.mailers.smtp.password' => in_array(strtolower(trim((string) ($c['password'] ?? ''))), ['', 'null'], true) ? null : $c['password'],
             'mail.from.address' => $c['from_address'] ?? config('mail.from.address'),
             'mail.from.name' => $c['from_name'] ?? config('mail.from.name'),
         ]);
