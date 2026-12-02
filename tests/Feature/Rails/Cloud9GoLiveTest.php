@@ -442,7 +442,7 @@ class Cloud9GoLiveTest extends TestCase
         $dennis->forceFill(['handle' => 'dennis.kibet'])->save();
         $this->get('/j/dennis.kibet')->assertRedirect(route('register'));
         $this->assertSame($dennis->id, session('invited_by'));
-        $this->assertSame('Enjoy Sharet! Invite friends: localhost/j/dennis.kibet', \App\Support\SmsText::close($dennis));
+        $this->assertSame('Enjoy Sharet! Invite friends: localhost/j/'.\App\Support\SmsText::inviteCode($dennis), \App\Support\SmsText::close($dennis));
         $this->assertSame("a - b * c > d 'e' \"f\"", \App\Support\SmsText::plain('a · b • c › d ’e’ “f”'));
     }
 }

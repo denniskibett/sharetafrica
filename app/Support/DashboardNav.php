@@ -117,6 +117,7 @@ class DashboardNav
                     ['label' => 'Revenue share', 'route' => 'admin.revenue.index', 'icon' => 'chart-pie', 'tone' => 'emerald', 'can' => 'admin.system'],
                     ['label' => 'Payment rails', 'route' => 'admin.rails.index', 'icon' => 'arrows-right-left', 'tone' => 'sky', 'can' => 'admin.system',
                         'active' => ['admin.rails.*']],
+                    ['label' => 'Messages', 'route' => 'admin.messages.index', 'icon' => 'chat-bubble-left-right', 'tone' => 'sky', 'can' => 'admin.system'],
                     ['label' => 'Pricing', 'route' => 'admin.pricing.index', 'icon' => 'calculator', 'tone' => 'emerald', 'can' => 'admin.system'],
                     ['label' => 'System', 'route' => 'admin.system.index', 'icon' => 'adjustments-horizontal', 'tone' => 'slate', 'can' => 'admin.system'],
                 ],

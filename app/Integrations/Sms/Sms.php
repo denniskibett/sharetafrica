@@ -11,7 +11,12 @@ class Sms
     /** $phone 2547…; $key makes a retry send once. True when KenyaSMS accepted it. */
     public static function send(string $phone, string $message, ?string $key = null): bool
     {
-        return KenyaSms::send($phone, \App\Support\SmsText::plain($message), $key);   // standard SMS characters only: one 160-character part, not Unicode
+        $text = \App\Support\SmsText::plain($message);   // standard SMS characters only: one 160-character part, not Unicode
+        $log = \App\Support\MessageTracking::smsTriggered($phone, $text, $key);
+        $r = KenyaSms::sendDetailed($phone, $text, $key);
+        \App\Support\MessageTracking::smsAccepted($log, $r);
+
+        return $r['ok'];
     }
 
     /** Integrations › KenyaSMS › Send test SMS: always to config('sms.test_to'), never to a customer. */

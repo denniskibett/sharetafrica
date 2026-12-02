@@ -365,9 +365,21 @@ require __DIR__ . '/auth.php';
 
 // A person's invite link (in their SMS and receipts): remembers who invited the visitor, then opens sign-up
 Route::get('/j/{handle}', function (string $handle) {
-    if ($inviter = \App\Support\Handle::find($handle)) {
+    // A short invite code (K7Q2M), or an @name
+    if ($inviter = \App\Models\User::where('invite_code', strtoupper($handle))->first() ?? \App\Support\Handle::find($handle)) {
         session(['invited_by' => $inviter->id]);
     }
 
     return redirect()->route('register');
 })->where('handle', '[A-Za-z0-9._-]{2,40}')->middleware('throttle:60,1')->name('invite');
+
+// Every SMS and email Sharet sent: triggered, accepted by the provider, delivered (App\Support\MessageTracking)
+Route::middleware(['auth', 'permission:admin.system'])->get('admin/messages', function (\Illuminate\Http\Request $request) {
+    $q = \App\Models\MessageLog::query()->latest('id');
+    in_array($request->query('channel'), ['sms', 'email'], true) && $q->where('channel', $request->query('channel'));
+    in_array($request->query('status'), ['triggered', 'accepted', 'delivered', 'failed', 'expired'], true) && $q->where('status', $request->query('status'));
+    filled($request->query('q')) && $q->where(fn ($w) => $w->where('to', 'like', '%'.$request->query('q').'%')->orWhere('preview', 'like', '%'.$request->query('q').'%'));
+
+    return view('admin.messages.index', ['messages' => $q->paginate(50)->withQueryString(),
+        'totals' => \App\Models\MessageLog::where('triggered_at', '>', now()->subDay())->selectRaw('channel, status, count(*) as n')->groupBy('channel', 'status')->get()]);
+})->name('admin.messages.index');
