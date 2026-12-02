@@ -71,8 +71,11 @@ class RampOrdersTest extends TestCase
         $this->assertSame(['fee' => 1793, 'excise' => 74, 'rounding' => 33, 'total' => 100400], Pricing::quote(98500));
         // 5,000.00: 57.00 + 25.00 = 82.00, excise 3.75 → 5,085.75 → 5,086.00
         $this->assertSame(['fee' => 8200, 'excise' => 375, 'rounding' => 25, 'total' => 508600], Pricing::quote(500000));
-        // 50,000.00: 108.00 + 250.00 = 358.00, excise 37.50 → 50,395.50 → 50,396.00
+        // 50,000.00: 108.00 + 100.00 (markup capped at KES 100) = 208.00, excise 15.00 → 50,223.00
+        $this->assertSame(['fee' => 20800, 'excise' => 1500, 'rounding' => 0, 'total' => 5022300], Pricing::quote(5000000));
+        config(['pricing.sharet_markup.max' => 0]);   // no cap: 0.5% all the way
         $this->assertSame(['fee' => 35800, 'excise' => 3750, 'rounding' => 50, 'total' => 5039600], Pricing::quote(5000000));
+        config(['pricing.sharet_markup.max' => 10_000]);
         // Cloud9 carrying it: its own quoted charge instead of Safaricom's band
         $this->assertSame(['fee' => 1993, 'excise' => 74, 'rounding' => 33, 'total' => 100600], Pricing::quote(98500, 1500));
     }

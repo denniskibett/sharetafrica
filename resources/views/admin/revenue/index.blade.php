@@ -20,6 +20,28 @@
     <nav class="flex flex-wrap gap-2" aria-label="Period">@foreach ($periods as $k => $t)<a class="{{ $chip($period === $k) }}" href="{{ route('admin.revenue.index', ['period' => $k]) }}">{{ $t }}</a>@endforeach</nav>
   </div>
 
+  {{-- Sharet's rate is the standard: every rail against it, a negative margin flagged to negotiate --}}
+  <div class="{{ $card }} p-5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Rail costs vs Sharet's rate</h2>
+      <span class="text-xs text-gray-500">Checked {{ \Carbon\Carbon::parse($margins['at'])->timezone('Africa/Nairobi')->format('j M, H:i') }} · daily at 08:15</span>
+    </div>
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Customers always pay Sharet's price. A rail that costs more than Sharet charges is flagged here to negotiate with, never passed on.</p>
+    @forelse ($margins['flags'] as $f)
+      <p class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{{ $f }}</p>
+    @empty
+      <p class="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">Every rail is within Sharet's rate.</p>
+    @endforelse
+    @foreach ($margins['fx'] as $r)
+      @if (! isset($r['error']))
+        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ $r['currency'] }} · customer buys: Sharet / {{ $r['rail'] }}</dt><dd class="tabular-nums">{{ $r['sharet_buy'] }} / {{ $r['rail_buy'] ?? '—' }} ({{ $r['margin_buy'] ?? '—' }})</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ $r['currency'] }} · customer sells: Sharet / {{ $r['rail'] }}</dt><dd class="tabular-nums">{{ $r['sharet_sell'] }} / {{ $r['rail_sell'] ?? '—' }} ({{ $r['margin_sell'] ?? '—' }})</dd></div>
+        </dl>
+      @endif
+    @endforeach
+  </div>
+
   <div class="grid gap-3 sm:grid-cols-4">
     @foreach ([['Money moved', $total['moved'], $total['count'].' payments'], ['Partners kept', $total['partner'], 'Cloud9 and Safaricom'], ['Sharet kept', $total['sharet'], 'markup and fees, after excise'], ['Excise set aside', $total['excise'], 'owed to KRA']] as [$l, $v, $s])
       <div class="{{ $card }} p-4"><p class="text-xs text-gray-500">{{ $l }}</p><p class="stat-num mt-1">KES {{ $kes($v) }}</p><p class="text-xs text-gray-500">{{ $s }}</p></div>

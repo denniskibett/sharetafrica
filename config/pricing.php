@@ -29,7 +29,9 @@ return [
     // Sharet's markup on every money movement (you decided, 22 Nov): the partner's own charge (Cloud9's, or Safaricom's on
     // our paybill) plus this, kept by Sharet (4100, excise set aside). Money in: taken from what arrives. Money out: added
     // to the fee. Businesses: less their volume discount (business tariff). Up to free_up_to is free; Sharet ↔ Sharet is free.
-    'sharet_markup' => ['bp' => 50, 'min' => 100, 'free_up_to' => 10_000, 'money_in_rails' => ['cloud9', 'daraja']],
+    // Sharet's markup: 0.5%, at least KES 1, nothing up to KES 100, and at most KES 100 a payment (you decided, 2 Dec, "for
+    // now, change later": SHARET_MARKUP_MAX in cents; 0 = no cap) so large payments stay cheap next to Cloud9's own charge
+    'sharet_markup' => ['bp' => 50, 'min' => 100, 'free_up_to' => 10_000, 'max' => (int) env('SHARET_MARKUP_MAX', 10_000), 'money_in_rails' => ['cloud9', 'daraja']],
     'excise_bp' => 1500,      // 15% of our markup
     'receipt_email_min' => (int) env('RECEIPT_EMAIL_MIN', 100_000), // finished payments from KES 1,000.00 get an emailed receipt (PDF attached)
     'min_amount' => 1000,     // 10.00
