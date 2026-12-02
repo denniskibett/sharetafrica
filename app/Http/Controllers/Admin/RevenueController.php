@@ -51,6 +51,7 @@ class RevenueController extends Controller
                 ['4800 Test payments kept', $ledger->account('4800')->fresh()->natural()],
             ],
             'markup' => config('pricing.sharet_markup'),
+            'margins' => \Illuminate\Support\Facades\Cache::get('rail-margins') ?? \App\Ramp\RailMargins::check(),
         ]);
     }
 

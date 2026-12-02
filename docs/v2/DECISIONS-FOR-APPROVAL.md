@@ -49,6 +49,15 @@ The integration contract is `docs/v2/INTEGRATION.md`; the public explainer is th
 | ✓ | **Money in Cloud9 can't take goes to Sharet's own M-PESA paybill** (you decided, 21 Nov): an M-PESA prompt Cloud9 refuses before accepting is sent from the paybill instead. Not card top-ups (M-PESA has no card); never after a timeout. | Built | `config/rails.php` `collect_fallback` |
 | ☐ | **Two people to switch a rail**, and fallback only when a rail refuses before accepting (never after a timeout). | Built | System › Payment rails |
 
+## 0h. Pricing against the rails (you decided, 2 Dec)
+
+| ✓ | Decision | Now | To change |
+|---|---|---|---|
+| ✓ | **Sharet's rate is the standard.** Customers pay Sharet's price whichever rail carries the money; a rail that costs more than Sharet charges (a negative margin) is flagged to negotiate with that rail, never passed on. Checked daily 08:15 and on Revenue share ("Rail costs vs Sharet's rate"). On 2 Dec Cloud9's dollar rate was flagged: it charges KES 132.00 per USD against Sharet's 131.41, and pays 127.00 against Sharet's 127.11. | Built | `app/Ramp/RailMargins.php` |
+| ✓ | **Sharet's markup is capped at KES 100 a payment** (0.5%, at least KES 1, nothing up to KES 100), "for now, change later". | Built | `SHARET_MARKUP_MAX` (cents, 0 = no cap) |
+| ✓ | **Sharet's FX stays CBK + KES 1.30 to buy a dollar, CBK − KES 3.00 to sell one.** Pricing from Cloud9's live rate plus a margin is kept as an option, off. | Built | `FX_BASE=cloud9`, `FX_CLOUD9_MARGIN_BPS` |
+| ✓ | **Referral cashback: 50% of what Sharet kept** on each payment by a friend the person invited (by exit rail), both ID-verified, 20 friends a month, paid daily from 5200. | Built | `app/Referrals/Referrals.php` |
+
 ## 0e. Revenue share and markup (you decided, 22 Nov)
 
 | ✓ | Decision | Built | Where |

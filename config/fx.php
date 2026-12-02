@@ -22,6 +22,11 @@ return [
     // Other currencies (UGX, TZS, RWF), in basis points of the reference: buy +1.5%, sell −3.5% (owner: keep these).
     'buy_markup_bps' => (int) env('FX_BUY_MARKUP_BPS', 150),
     'sell_markdown_bps' => (int) env('FX_SELL_MARKDOWN_BPS', 350),
+    // Sharet's rate is the standard (you decided, 2 Dec): customers get Sharet's price above whatever rail carries it;
+    // a rail that costs more is flagged to negotiate with (App\Ramp\RailMargins), never passed on. FX_BASE=cloud9 would
+    // instead price dollars from Cloud9's live rate plus cloud9_margin_bps (kept as an option, off).
+    'base' => env('FX_BASE', 'cbk'),
+    'cloud9_margin_bps' => (int) env('FX_CLOUD9_MARGIN_BPS', 50),
     'quote_minutes' => 15,
     // A new day's rate more than this far from yesterday's must be confirmed (typo guard)
     'max_daily_move_pct' => 5,

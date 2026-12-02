@@ -66,6 +66,8 @@ class V2ServiceProvider extends ServiceProvider
                 \App\Support\MessageTracking::checkSms();
                 \App\Support\MessageTracking::checkEmail();
             })->everyTwoMinutes()->name('messages:track')->withoutOverlapping();
+            // Every rail against Sharet's rate: a negative margin is flagged to negotiate with that rail
+            $schedule->call(fn () => \App\Ramp\RailMargins::check())->dailyAt('08:15')->timezone('Africa/Nairobi')->name('rails:margins')->withoutOverlapping();
             // Referral cashback earned yesterday goes into each inviter's wallet: one credit, one activity line
             $schedule->call(fn () => \App\Referrals\Referrals::pay())->dailyAt('07:00')->timezone('Africa/Nairobi')->name('referrals:pay')->withoutOverlapping();
             $schedule->command('db:backup')->dailyAt('01:30')->timezone('Africa/Nairobi')->withoutOverlapping();

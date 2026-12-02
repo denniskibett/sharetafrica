@@ -117,6 +117,13 @@ class Rates
     public function kesPer(string $currency, string $side = 'buy', ?string $kesPerReference = null, int $scale = 4): string
     {
         $kesPerReference ??= bcdiv('1', $this->reference('KES/'.strtoupper($currency)), self::SCALE);
+        if (config('fx.base') === 'cloud9' && ($cost = self::cloud9KesPer(strtoupper($currency), $side)) !== null) {
+            // What Cloud9 charges (buy) or pays (sell) per unit, then Sharet's margin in its favour
+            $m = bcdiv((string) config('fx.cloud9_margin_bps'), '10000', self::SCALE);
+            $v = $side === 'buy' ? bcmul($cost, bcadd('1', $m, self::SCALE), self::SCALE) : bcmul($cost, bcsub('1', $m, self::SCALE), self::SCALE);
+
+            return bcadd($v, '0', $scale);
+        }
         if (($fixed = $this->fixedKes($currency, $side)) !== null) {
             $v = $side === 'buy' ? bcadd($kesPerReference, $fixed, self::SCALE) : bcsub($kesPerReference, $fixed, self::SCALE);
         } else {
@@ -125,6 +132,36 @@ class Rates
         }
 
         return bcadd($v, '0', $scale);
+    }
+
+    /**
+     * Shillings per unit at Cloud9's live indicative rate: what Cloud9 charges for one unit when the customer buys it
+     * (KES→X), or pays for one when they sell (X→KES). 10-minute cache; its last rate (up to a day) when it can't be read.
+     */
+    public static function cloud9KesPer(string $currency, string $side): ?string
+    {
+        if (blank(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null)) {
+            return null;
+        }
+        $key = "fx:cloud9:{$currency}:{$side}";
+        $fresh = \Illuminate\Support\Facades\Cache::get($key);
+        if ($fresh !== null) {
+            return $fresh;
+        }
+        try {
+            [$from, $to] = $side === 'buy' ? ['KES', $currency] : [$currency, 'KES'];
+            $rate = (string) app(\App\Integrations\Cloud9\Cloud9Rail::class)->http()->timeout(8)->get('fx/rates/', ['from' => $from, 'to' => $to])->throw()->json('rate');
+            if (! is_numeric($rate) || bccomp($rate, '0', 8) <= 0) {
+                throw new \RuntimeException('no rate');
+            }
+            $kesPer = $side === 'buy' ? bcdiv('1', $rate, self::SCALE) : bcadd($rate, '0', self::SCALE);   // KES→X comes as X per KES
+            \Illuminate\Support\Facades\Cache::put($key, $kesPer, now()->addMinutes(10));
+            \Illuminate\Support\Facades\Cache::put($key.':last', $kesPer, now()->addDay());
+
+            return $kesPer;
+        } catch (\Throwable) {
+            return \Illuminate\Support\Facades\Cache::get($key.':last');
+        }
     }
 
     protected function find(string $from, string $to): array

@@ -17,6 +17,9 @@ final class Markup
             return 0;
         }
         $m = max((int) $c['min'], intdiv($amount * (int) $c['bp'] + 5_000, 10_000));
+        if ((int) ($c['max'] ?? 0) > 0) {
+            $m = min($m, (int) $c['max']);   // capped (KES 100 by default)
+        }
         if ($user?->is_business_wallet) {
             $m -= intdiv($m * app(\App\Api\Tariffs::class)->discountBp($user), 10_000);
         }
