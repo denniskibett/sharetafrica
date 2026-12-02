@@ -15,6 +15,7 @@
     <div>
       <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Revenue share</h1>
       <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">Every payment is priced as the partner's own charge (Cloud9's, or Safaricom's on our paybill) plus Sharet's markup of {{ $markup['bp'] / 100 }}%, at least KES {{ $kes($markup['min']) }}, nothing up to KES {{ $kes($markup['free_up_to']) }}. Businesses get their volume discount; Sharet to Sharet is free. Here is who kept what.</p>
+      @include('partials.figures-as-of', ['at' => $at])
     </div>
     <nav class="flex flex-wrap gap-2" aria-label="Period">@foreach ($periods as $k => $t)<a class="{{ $chip($period === $k) }}" href="{{ route('admin.revenue.index', ['period' => $k]) }}">{{ $t }}</a>@endforeach</nav>
   </div>

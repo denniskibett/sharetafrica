@@ -25,6 +25,7 @@
   <div>
     <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Website analytics</h1>
     <p class="mt-1 max-w-2xl text-sm text-gray-500 dark:text-gray-400">What sharet.africa visitors read and click. Stored in our own database: no cookies, no IP addresses, no third parties. Visitors who ask not to be tracked are skipped.</p>
+      @include('partials.figures-as-of', ['at' => $at])
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="{{ route('admin.analytics.heatmap', ['days' => $days]) }}" class="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">

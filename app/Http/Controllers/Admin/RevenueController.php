@@ -28,14 +28,18 @@ class RevenueController extends Controller
             '30d' => now('Africa/Nairobi')->subDays(30),
             default => now('Africa/Nairobi')->startOfMonth(),
         };
-        $orders = RampOrder::with('user:id,name,is_business_wallet')->where('status', 'paid')->where('created_at', '>=', $from->copy()->utc())->latest('id')->limit(2000)->get();
-        $requests = RailRequest::whereIn('id', $orders->pluck('collect_request_id')->merge($orders->pluck('payout_request_id'))->filter())->get()->keyBy('id');
+        // Computed once and kept 6 hours (?refresh=1 recomputes): up to 2,000 payments per period
+        [$rows, $at] = \App\Support\DayCache::remember('revenue:'.$period.':'.$from->toDateString(), function () use ($from) {
+            $orders = RampOrder::with('user:id,name,is_business_wallet')->where('status', 'paid')->where('created_at', '>=', $from->copy()->utc())->latest('id')->limit(2000)->get();
+            $requests = RailRequest::whereIn('id', $orders->pluck('collect_request_id')->merge($orders->pluck('payout_request_id'))->filter())->get()->keyBy('id');
 
-        $rows = $orders->map(fn (RampOrder $o) => $this->row($o, $requests));
+            return $orders->map(fn (RampOrder $o) => $this->row($o, $requests))->all();
+        });
+        $rows = collect($rows);
         $sum = fn ($c) => ['count' => $c->count(), 'moved' => $c->sum('moved'), 'partner' => $c->sum('partner'), 'sharet' => $c->sum('sharet'), 'excise' => $c->sum('excise')];
 
         return view('admin.revenue.index', [
-            'period' => $period, 'periods' => self::PERIODS, 'rows' => $rows->take(200),
+            'period' => $period, 'periods' => self::PERIODS, 'rows' => $rows->take(200), 'at' => $at,
             'total' => $sum($rows),
             'byRail' => $rows->groupBy('rail')->map($sum)->sortByDesc('moved'),
             'byKind' => $rows->groupBy('kind')->map($sum)->sortByDesc('moved'),

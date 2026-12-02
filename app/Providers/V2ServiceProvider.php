@@ -55,6 +55,12 @@ class V2ServiceProvider extends ServiceProvider
             // Cloud9's balance against the books, and low float, between reconciliations
             $schedule->command('cloud9:watch')->everyTenMinutes()->withoutOverlapping()
                 ->when(fn () => filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null));
+            // The queue (SMS, receipts, cashback): a short worker each minute that exits when it is empty, so nothing
+            // long-lived holds memory on a small server; never two at once
+            $schedule->command('queue:work --stop-when-empty --max-time=55 --tries=3 --memory=128 --sleep=1')->everyMinute()
+                ->runInBackground()->withoutOverlapping(5)->name('queue:drain');
+            // Day-long figures are kept 6 hours; expired cache files are cleared every 6 hours
+            $schedule->call(fn () => \App\Support\DayCache::pruneFiles())->everySixHours()->name('cache:prune-files')->withoutOverlapping();
             // When each SMS and email reached its recipient: KenyaSMS's status, and the mail log
             $schedule->call(function () {
                 \App\Support\MessageTracking::checkSms();
