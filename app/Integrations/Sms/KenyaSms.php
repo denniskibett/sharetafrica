@@ -41,11 +41,17 @@ class KenyaSms
     /** $phone 2547…; $key makes a retry send once (KenyaSMS idempotency_key). True when KenyaSMS accepted it. */
     public static function send(string $phone, string $message, ?string $key = null): bool
     {
+        return self::sendDetailed($phone, $message, $key)['ok'];
+    }
+
+    /** As send(), with KenyaSMS's message id (to ask its delivery status later) or why it failed. */
+    public static function sendDetailed(string $phone, string $message, ?string $key = null): array
+    {
         [$url, $apiKey, $sender] = self::settings();
         if (! self::on() || blank($apiKey)) {
             report(new \RuntimeException('SMS not sent: KenyaSMS is not set up (save the key on Integrations > KenyaSMS).'));
 
-            return false;
+            return ['ok' => false, 'id' => null, 'error' => 'KenyaSMS is not set up'];
         }
         try {
             $res = Http::timeout(15)->acceptJson()->withToken($apiKey)
@@ -57,15 +63,16 @@ class KenyaSms
                     'idempotency_key' => $key,
                 ]));
             if ($res->json('success')) {
-                return true;
+                return ['ok' => true, 'id' => $res->json('data.message_id'), 'error' => null];
             }
-            report(new \RuntimeException('KenyaSMS refused: '.($res->json('error.code') ?? 'HTTP '.$res->status())));
+            $why = 'KenyaSMS refused: '.($res->json('error.code') ?? 'HTTP '.$res->status());
+            report(new \RuntimeException($why));
 
-            return false;
+            return ['ok' => false, 'id' => null, 'error' => $why];
         } catch (Throwable $e) {
             report($e);
 
-            return false;
+            return ['ok' => false, 'id' => null, 'error' => mb_substr($e->getMessage(), 0, 200)];
         }
     }
 }

@@ -43,17 +43,32 @@ final class SmsText
     {
         $host = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'sharet.africa';
 
-        $handle = null;
-        if ($user && ! $user->is_business_wallet) {
-            try {
-                $fresh = $user->fresh() ?? $user;   // never a stale copy: it would be given a second @name
-                $handle = $fresh->handle ?: Handle::for($fresh);   // every person gets their @name (and so their invite link) on first use
-            } catch (\Throwable) {
-                $handle = null;
+        $code = $user && ! $user->is_business_wallet ? self::inviteCode($user) : null;
+
+        return $code ? "Enjoy Sharet! Invite friends: {$host}/j/{$code}" : "Enjoy Sharet! {$host}";
+    }
+
+    /** The person's short invite code (5 characters, no look-alikes such as 0/O or 1/I), made on first use. */
+    public static function inviteCode(User $user): ?string
+    {
+        try {
+            $fresh = $user->fresh() ?? $user;   // never a stale copy
+            if ($fresh->invite_code) {
+                return $fresh->invite_code;
             }
+            for ($i = 0; $i < 10; $i++) {
+                $code = substr(str_shuffle(str_repeat('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 5)), 0, 5);
+                if (! User::where('invite_code', $code)->exists()) {
+                    $fresh->forceFill(['invite_code' => $code])->save();
+
+                    return $code;
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
         }
 
-        return $handle ? "Enjoy Sharet! Invite friends: {$host}/j/{$handle}" : "Enjoy Sharet! {$host}";
+        return null;
     }
 
     /** Lines joined one per line, empty ones left out. */

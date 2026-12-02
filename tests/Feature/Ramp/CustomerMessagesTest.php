@@ -52,18 +52,19 @@ class CustomerMessagesTest extends TestCase
         $this->assertCount(2, $msgs);
         $this->assertStringContainsString('Hi Jane, please enter your M-PESA PIN to add KES 500.00 to your Sharet wallet.', $msgs[0]);
         $this->assertStringContainsString("Hi Jane, KES 500.00 is now in your Sharet wallet.\nCurrent balance: KES 500.00\nRef: ", $msgs[1]);
-        $this->assertStringContainsString('Enjoy Sharet! Invite friends: localhost/j/jane.wanjiru', $msgs[1]);
+        $this->assertStringContainsString('Enjoy Sharet! Invite friends: localhost/j/'.$jane->fresh()->invite_code, $msgs[1]);
         foreach ($msgs as $m) {
             $this->assertMatchesRegularExpression('/^[\x{000A}\x{0020}-\x{007E}]*$/u', $m);   // standard SMS characters only
         }
         Http::assertSent(fn ($r) => str_contains($r->url(), '/sms/send') && $r->hasHeader('Authorization', 'Bearer ks_live_x')
             && $r['sender_id'] === 'SHARETENT' && $r['message_type'] === 'transactional' && str_starts_with($r['idempotency_key'], 'sms:'));
 
-        $this->assertSame('jane.wanjiru', $jane->fresh()->handle);   // one @name, never a second
         $juma = $this->person('0722333444', 'Juma Otieno');
         $orders->transfer($jane, '@'.Handle::for($juma), '200');
         $this->assertStringContainsString('Hi Jane, your transfer of KES 200.00 to Juma Otieno (@juma.otieno) was successful.', last($this->smsTo('254712345678')));
         $this->assertStringContainsString('Current balance: KES 300.00', last($this->smsTo('254712345678')));
+        $this->assertSame('jane.wanjiru', $jane->fresh()->handle);   // one @name, never a second
+        $this->assertSame(0, \App\Models\User::where('handle', 'jane.wanjiru2')->count());
         $this->assertStringContainsString("Hi Juma, you have received KES 200.00 from @jane.wanjiru.\nCurrent balance: KES 200.00", last($this->smsTo('254722333444')));
     }
 

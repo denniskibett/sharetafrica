@@ -39,6 +39,10 @@ class V2ServiceProvider extends ServiceProvider
         Route::post('rails/daraja/timeout/{token}', [\App\Integrations\Daraja\DarajaResultController::class, 'timeout'])
             ->middleware('throttle:120,1,rails-daraja-timeout')->name('rails.daraja.timeout');
 
+        // Every email's two times: triggered and delivered (App\Support\MessageTracking)
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, [\App\Support\MessageTracking::class, 'emailSending']);
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, [\App\Support\MessageTracking::class, 'emailSent']);
+
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             // Proof the cron runs at all (sharet:golive reads it)
             $schedule->call(fn () => @file_put_contents(\App\Console\Commands\SharetGoLive::heartbeatPath(), (string) time()))->everyMinute()->name('heartbeat');
@@ -51,6 +55,11 @@ class V2ServiceProvider extends ServiceProvider
             // Cloud9's balance against the books, and low float, between reconciliations
             $schedule->command('cloud9:watch')->everyTenMinutes()->withoutOverlapping()
                 ->when(fn () => filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null));
+            // When each SMS and email reached its recipient: KenyaSMS's status, and the mail log
+            $schedule->call(function () {
+                \App\Support\MessageTracking::checkSms();
+                \App\Support\MessageTracking::checkEmail();
+            })->everyTwoMinutes()->name('messages:track')->withoutOverlapping();
             // Referral cashback earned yesterday goes into each inviter's wallet: one credit, one activity line
             $schedule->call(fn () => \App\Referrals\Referrals::pay())->dailyAt('07:00')->timezone('Africa/Nairobi')->name('referrals:pay')->withoutOverlapping();
             $schedule->command('db:backup')->dailyAt('01:30')->timezone('Africa/Nairobi')->withoutOverlapping();
