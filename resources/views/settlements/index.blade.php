@@ -4,7 +4,7 @@
 @section('title', 'API approvals')
 
 @section('content')
-<div class="mx-auto max-w-[1100px]">
+<div class="w-full">
   <div class="mb-6">
     <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">API approvals</h1>
     <p class="mt-1 max-w-2xl text-sm text-gray-500 dark:text-gray-400">

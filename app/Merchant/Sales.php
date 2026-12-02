@@ -320,8 +320,15 @@ final class Sales
         }
         $ref = $o?->sharetReference() ?? $sale->request?->public_id;
 
-        return Sms::send($to, "Sharet receipt: KES ".Money::format($sale->amount)." paid to {$sale->company->name}"
-            .($sale->till ? ' ('.$sale->till->label().')' : '').' on '.$sale->paid_at->timezone(config('merchant.timezone'))->format('j M Y H:i').". Ref {$ref}.", 'merchant-receipt:'.$sale->uuid.':'.$to);
+        $net = $o?->networkReference();
+
+        return Sms::send($to, \App\Support\SmsText::lines([
+            'Thank you! KES '.Money::format($sale->amount)." paid to {$sale->company->name}".($sale->till ? ', '.$sale->till->label() : '').'.',
+            $sale->paid_at->timezone(config('merchant.timezone'))->format('j M Y, H:i'),
+            "Ref: {$ref}",
+            $net ? "{$net['network']}: {$net['ref']}" : null,
+            'Pay the easy way with Sharet: '.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'sharet.africa'),
+        ]), 'merchant-receipt:'.$sale->uuid.':'.$to);
     }
 
     public static function short(string $name): string

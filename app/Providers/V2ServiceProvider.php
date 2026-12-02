@@ -51,6 +51,8 @@ class V2ServiceProvider extends ServiceProvider
             // Cloud9's balance against the books, and low float, between reconciliations
             $schedule->command('cloud9:watch')->everyTenMinutes()->withoutOverlapping()
                 ->when(fn () => filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null));
+            // Referral cashback earned yesterday goes into each inviter's wallet: one credit, one activity line
+            $schedule->call(fn () => \App\Referrals\Referrals::pay())->dailyAt('07:00')->timezone('Africa/Nairobi')->name('referrals:pay')->withoutOverlapping();
             $schedule->command('db:backup')->dailyAt('01:30')->timezone('Africa/Nairobi')->withoutOverlapping();
         });
     }

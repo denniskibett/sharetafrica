@@ -19,34 +19,58 @@ final class CustomerMessages
     public static function order(RampOrder $o): void
     {
         $p = $o->present();
-        $total = 'KES '.Money::format($o->total);
+        $payerPhone = self::phone($o->payer_phone);
+        // Their name and balance only when the SMS goes to the account holder (not to someone else paying for them)
+        $holder = $o->user && $payerPhone && self::phone($o->user->phone) === $payerPhone ? $o->user : null;
+        $hi = ($name = SmsText::firstName($holder)) ? "Hi {$name}, " : 'Hi, ';
+        $balance = $holder && ! $holder->is_business_wallet ? 'Current balance: '.SmsText::kes(app(\App\Ramp\RampOrders::class)->walletBalance($holder)) : null;
         // Both references the customer can quote: Sharet's, and the network's own (M-PESA receipt, bank, card). The
         // rail's internal id (Cloud9's) never goes out: staff see it on Payment rails › Activity.
         $net = $o->networkReference();
-        $ref = $o->sharetReference().($net ? ' · '.$net['network'].' '.$net['ref'] : '');
+        $refs = ['Ref: '.$o->sharetReference(), $net ? "{$net['network']}: {$net['ref']}" : null];
+        $what = in_array($o->destination_type, ['paybill', 'till', 'bank'], true) ? 'payment' : 'transfer';
+        $to = $o->recipient();
+        if ($o->recipient_user_id && ($r = User::find($o->recipient_user_id))) {
+            $to = $r->name.($r->handle ? " (@{$r->handle})" : '');   // a Sharet transfer: their name, then their @name
+        }
 
-        $text = match ($o->status) {
-            'collecting' => "Sharet: approve {$total} on the M-PESA prompt on your phone"
-                .($p['top_up'] ? ' to add money to your wallet' : ' to pay '.$o->recipient()).". Ref {$o->sharetReference()}. Didn't ask for it? Ignore the prompt.",
+        $lines = match ($o->status) {
+            'collecting' => [
+                $hi.'please enter your M-PESA PIN to '.($p['top_up'] ? 'add '.SmsText::kes($o->total).' to your Sharet wallet.' : 'pay '.SmsText::kes($o->total)." to {$to}."),
+                'Ref: '.$o->sharetReference(),
+                "Didn't ask for this? Just ignore the prompt.",
+            ],
             'paid' => match (true) {
-                $p['top_up'] => 'Sharet: KES '.Money::format($o->amount)." added to your wallet. Ref {$ref}.",
-                $p['transfer'] => "Sharet: {$total} sent to {$o->recipient()}. Ref {$ref}.",
-                default => 'Sharet: KES '.Money::format($o->amount)." sent to {$o->recipient()}. Total {$total} incl. fees. Ref {$ref}.",
+                $p['top_up'] => [$hi.SmsText::kes($o->amount).' is now in your Sharet wallet.', $balance, ...$refs, SmsText::close($holder)],
+                $p['transfer'] => [$hi.'your transfer of '.SmsText::kes($o->amount)." to {$to} was successful.", $balance, ...$refs, SmsText::close($holder)],
+                default => [$hi."your {$what} of ".SmsText::kes($o->amount)." to {$to} was successful.",
+                    $o->total > $o->amount ? 'Fee: '.SmsText::kes($o->total - $o->amount) : null, $balance, ...$refs, SmsText::close($holder)],
             },
-            'failed' => $o->failure && str_contains($o->failure, 'wallet instead')
-                ? null : "Sharet: your payment of {$total} did not go through".($o->failure ? ': '.rtrim($o->failure, '.') : '').'. No money was taken.',
-            'refunded' => "Sharet: {$total} could not be delivered and was refunded"
-                .($o->funding === 'wallet' ? ' to your wallet' : ' to your M-PESA').". Ref {$ref}.",
-            default => null,
+            'failed' => $o->failure && str_contains($o->failure, 'wallet instead') ? [] : [
+                $hi."your {$what} of ".SmsText::kes($o->total).($p['top_up'] ? '' : " to {$to}").' did not go through'.($o->failure ? ' ('.rtrim($o->failure, '.').')' : '').'.',
+                'Nothing was taken.',
+                'Ref: '.$o->sharetReference(),
+            ],
+            'refunded' => [
+                $hi.SmsText::kes($o->total).' is back '.($o->funding === 'wallet' ? 'in your Sharet wallet' : 'on your M-PESA')." - we could not deliver it to {$to}.",
+                $o->funding === 'wallet' ? $balance : null,
+                ...$refs,
+            ],
+            default => [],
         };
-        if ($text && ($phone = self::phone($o->payer_phone))) {
-            Sms::send($phone, $text, "sms:{$o->uuid}:{$o->status}");
+        if ($lines && $payerPhone) {
+            Sms::send($payerPhone, SmsText::lines($lines), "sms:{$o->uuid}:{$o->status}");
         }
 
         // the person paid on an @name transfer
         if ($o->status === 'paid' && $p['transfer'] && ($to = User::find($o->recipient_user_id)) && ($phone = self::phone($to->phone))) {
             $from = '@'.($o->sender?->handle ?? 'sharet');
-            Sms::send($phone, 'Sharet: you received KES '.Money::format($o->amount)." from {$from}. Ref {$ref}.", "sms:{$o->uuid}:received");
+            Sms::send($phone, SmsText::lines([
+                (($n = SmsText::firstName($to)) ? "Hi {$n}, " : 'Hi, ').'you have received '.SmsText::kes($o->amount)." from {$from}.",
+                'Current balance: '.SmsText::kes(app(\App\Ramp\RampOrders::class)->walletBalance($to)),
+                'Ref: '.$o->sharetReference(),
+                SmsText::close($to),
+            ]), "sms:{$o->uuid}:received");
         }
     }
 

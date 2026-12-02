@@ -66,24 +66,8 @@ class RevenueController extends Controller
             in_array($o->destination_type, ['paybill', 'till'], true) => 'Out · paybill or till',
             default => 'Out · M-PESA number',
         };
-        // What the partner kept: reported by Cloud9; on the paybill, Safaricom's band for a payout (an estimate)
-        $reported = (int) ($collect?->meta['charge'] ?? 0) + (int) ($payout?->meta['charge'] ?? 0);
-        $estimated = false;
-        if (! $reported && $payout && $rail === 'daraja') {
-            $band = collect(config('pricing.safaricom_bands'))->first(fn ($b) => $o->amount <= $b[0]) ?? end(config('pricing.safaricom_bands'));
-            $reported = (int) $band[1];
-            $estimated = true;
-        }
-        if ($o->destination_type === 'wallet') {
-            $sharet = max(0, (int) $o->fee - (int) ($collect?->meta['charge'] ?? 0));   // the markup taken from money in (excise inside it)
-            $excise = $sharet ? Markup::excise($sharet) : 0;
-            $sharet -= $excise;
-            $moved = (int) $o->total;
-        } else {
-            $sharet = (int) $o->fee + (int) $o->rounding - $reported;   // fee less what the partner kept; excise is on top
-            $excise = (int) $o->excise;
-            $moved = (int) $o->amount;
-        }
+        // Who kept what (App\Ramp\Revenue: the same figures the referral cashback uses)
+        ['partner' => $reported, 'estimated' => $estimated, 'sharet' => $sharet, 'excise' => $excise, 'moved' => $moved] = \App\Ramp\Revenue::split($o, $collect, $payout);
 
         return ['ref' => $o->sharetReference(), 'when' => $o->created_at->timezone('Africa/Nairobi')->format('j M, H:i'), 'who' => $o->user?->name,
             'kind' => $kind, 'rail' => $rail, 'moved' => $moved, 'partner' => $reported, 'estimated' => $estimated, 'sharet' => $sharet, 'excise' => $excise];

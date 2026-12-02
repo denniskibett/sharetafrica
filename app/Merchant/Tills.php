@@ -47,8 +47,11 @@ final class Tills
         $code = (string) random_int(100000, 999999);
         $till->forceFill(['invite_hash' => Hash::make($code), 'invite_expires_at' => now()->addHours(config('merchant.invite_hours'))])->save();
         $shop = $till->company;
-        Sms::send($till->cashier_phone, "Sharet: you are a cashier at {$shop->name}, {$till->label()}. On the shop phone open Sharet › I'm a cashier and enter code {$code} (valid "
-            .config('merchant.invite_hours').' hours). Never share it.', 'merchant-invite:'.$till->id.':'.substr(hash('sha256', $code), 0, 8));
+        Sms::send($till->cashier_phone, \App\Support\SmsText::lines([
+            "Hi, you're now a cashier at {$shop->name}, {$till->label()}.",
+            "On the shop phone open Sharet > I'm a cashier and enter {$code}.",
+            'The code works for '.config('merchant.invite_hours').' hours. Never share it.',
+        ]), 'merchant-invite:'.$till->id.':'.substr(hash('sha256', $code), 0, 8));
 
         return $code;
     }

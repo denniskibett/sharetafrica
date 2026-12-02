@@ -13,6 +13,12 @@ final class Handle
         if ($user->handle) {
             return $user->handle;
         }
+        // A copy loaded before the @name was made must never get a second one: read it from the database first
+        if ($user->exists && ($saved = User::whereKey($user->id)->value('handle'))) {
+            $user->handle = $saved;
+
+            return $saved;
+        }
         $base = Str::limit(trim(preg_replace('/[^a-z0-9]+/', '.', Str::ascii(strtolower($user->name ?: 'sharet'))), '.'), 24, '') ?: 'sharet';
         $handle = $base;
         for ($n = 2; User::where('handle', $handle)->exists(); $n++) {

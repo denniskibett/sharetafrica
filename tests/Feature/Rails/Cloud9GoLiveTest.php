@@ -245,13 +245,13 @@ class Cloud9GoLiveTest extends TestCase
         // M-PESA gave its receipt: the SMS carries Sharet's reference and M-PESA's, never Cloud9's id
         $o = $make('NLJ7RT61SV', 'QRJ8Q7W7', 'M-PESA');
         \App\Support\CustomerMessages::order($o);
-        Http::assertSent(fn (Request $r) => str_contains($r['message'], 'Ref '.$o->sharetReference().' · M-PESA NLJ7RT61SV') && ! str_contains($r['message'], 'QRJ8Q7W7'));
+        Http::assertSent(fn (Request $r) => str_contains($r['message'], "Ref: ".$o->sharetReference()."\nM-PESA: NLJ7RT61SV") && ! str_contains($r['message'], 'QRJ8Q7W7'));
         $this->assertSame('NLJ7RT61SV', $o->reference());
 
         // No network receipt (the rail's id stood in): only Sharet's reference goes out
         $o2 = $make('6MJLDYW8', '6MJLDYW8', null);
         \App\Support\CustomerMessages::order($o2);
-        Http::assertSent(fn (Request $r) => str_contains($r['message'], 'Ref '.$o2->sharetReference().'.') && ! str_contains($r['message'], '6MJLDYW8'));
+        Http::assertSent(fn (Request $r) => str_contains($r['message'], 'Ref: '.$o2->sharetReference()) && ! str_contains($r['message'], '6MJLDYW8'));
         $this->assertSame($o2->sharetReference(), $o2->reference());
         $this->assertNull($o2->networkReference());
     }
@@ -434,5 +434,15 @@ class Cloud9GoLiveTest extends TestCase
         $this->assertSame('6005.00', $j->meta['cloud9']['current_balance']);
         $this->assertSame('paid', RampOrder::where('user_id', $dennis->id)->sole()->status);
         $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+    }
+
+    public function test_an_invite_link_records_who_invited_the_new_person(): void
+    {
+        $dennis = User::factory()->create(['phone' => '0717492048', 'name' => 'Dennis Kibet']);
+        $dennis->forceFill(['handle' => 'dennis.kibet'])->save();
+        $this->get('/j/dennis.kibet')->assertRedirect(route('register'));
+        $this->assertSame($dennis->id, session('invited_by'));
+        $this->assertSame('Enjoy Sharet! Invite friends: localhost/j/dennis.kibet', \App\Support\SmsText::close($dennis));
+        $this->assertSame("a - b * c > d 'e' \"f\"", \App\Support\SmsText::plain('a · b • c › d ’e’ “f”'));
     }
 }

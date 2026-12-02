@@ -57,6 +57,7 @@ class RampOrder extends Model
                 if (in_array($fresh->status, ['paid', 'refunded'], true)) {
                     \App\Support\Receipt::notify($fresh);
                 }
+                $fresh->status === 'paid' && \App\Referrals\Referrals::earn($fresh);   // the inviter's 50% of Sharet's markup
             });
         });
     }

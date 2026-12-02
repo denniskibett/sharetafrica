@@ -3,7 +3,7 @@
 @section('title', 'Scheduled jobs')
 
 @section('content')
-<div class="mx-auto max-w-[1100px] space-y-6">
+<div class="w-full space-y-6">
   <div>
     <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Scheduled jobs</h1>
     <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">The server's cron runs the scheduler every minute, which starts each job when it's due. You can also run a job now; it asks for your password and is logged.</p>
