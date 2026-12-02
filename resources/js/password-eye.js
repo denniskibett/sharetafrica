@@ -42,7 +42,7 @@ export function installPasswordEyes(root = document) {
         new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => {
             if (n.nodeType !== 1) return;
             n.matches('input[type=password]') ? enhance(n) : scan(n);
-        }))).observe(root.body || root, { childList: true, subtree: true });
+        }))).observe(root.documentElement || root, { childList: true, subtree: true });   // the whole document: Turbo swaps <body> on every page
     };
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
 }
