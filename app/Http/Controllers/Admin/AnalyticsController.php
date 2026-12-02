@@ -17,6 +17,14 @@ class AnalyticsController extends Controller
     public function index(Request $request)
     {
         $days = $this->days($request);
+        // Computed once and kept 6 hours (?refresh=1 recomputes)
+        [$data, $at] = \App\Support\DayCache::remember('analytics:'.$days.':'.now()->toDateString(), fn () => $this->indexData($days));
+
+        return view('admin.analytics.index', $data + ['at' => $at, 'ranges' => self::RANGES, 'duration' => fn ($ms) => $ms ? $this->duration((int) $ms) : '—']);
+    }
+
+    private function indexData(int $days): array
+    {
         $from = now()->subDays($days - 1)->startOfDay();
         $views = DB::table('page_views')->where('created_at', '>=', $from);
 
@@ -34,9 +42,8 @@ class AnalyticsController extends Controller
         $top = fn ($column, $limit = 8) => (clone $views)->whereNotNull($column)->selectRaw("$column as label, count(*) as views")
             ->groupBy($column)->orderByDesc('views')->limit($limit)->get();
 
-        return view('admin.analytics.index', [
+        return [
             'days' => $days,
-            'ranges' => self::RANGES,
             'kpi' => [
                 'views' => (int) $totals->views,
                 'visitors' => (int) $visitorDays->visitors,
@@ -57,10 +64,9 @@ class AnalyticsController extends Controller
             'countries' => $top('country', 8),
             'clicks' => DB::table('page_clicks')->where('created_at', '>=', $from)->whereNotNull('target')->where('target', '!=', '')
                 ->selectRaw('target, path, count(*) as clicks')->groupBy('target', 'path')->orderByDesc('clicks')->limit(10)->get(),
-            'duration' => fn ($ms) => $ms ? $this->duration((int) $ms) : '—',
             'funnel' => \App\Support\Funnel::report($days),        // sign-up to first payment, website and app
             'ratings' => \App\Support\Funnel::ratings($days),       // "How was that?" after the first payment
-        ]);
+        ];
     }
 
     /** Views and visitors per day as ApexCharts options (the "Views per day" chart). */

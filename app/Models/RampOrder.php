@@ -51,14 +51,21 @@ class RampOrder extends Model
                 return;
             }
             \App\Support\Funnel::fromOrder($o); // first money in / out, for the onboarding funnel
-            \Illuminate\Support\Facades\DB::afterCommit(function () use ($o) {
-                $fresh = $o->fresh();
+            // SMS, receipt email and referral cashback run on the queue once the payment is committed, never inside the
+            // request or the rail's callback that finished it (an SMS can take 15 s). One job per status change.
+            $id = $o->id;
+            $status = $o->status;
+            dispatch(function () use ($id, $status) {
+                $fresh = RampOrder::find($id);
+                if (! $fresh || $fresh->status !== $status) {
+                    return;   // moved on since: the newer status has its own job
+                }
                 \App\Support\CustomerMessages::order($fresh);
                 if (in_array($fresh->status, ['paid', 'refunded'], true)) {
                     \App\Support\Receipt::notify($fresh);
                 }
                 $fresh->status === 'paid' && \App\Referrals\Referrals::earn($fresh);   // the inviter's 50% of Sharet's markup
-            });
+            })->afterCommit();
         });
     }
 
