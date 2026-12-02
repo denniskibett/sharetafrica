@@ -17,7 +17,7 @@
     </a>
   </div>
 
-  <nav class="no-scrollbar flex-1 overflow-y-auto px-4 pb-8" aria-label="Dashboard">
+  <nav class="no-scrollbar flex-1 overflow-y-auto px-4 pb-8" aria-label="Dashboard" data-side-scroll>
     @foreach ($nav as $group)
       <div @if (! empty($group['soon'])) x-data="{ open: $persist(false).as('sidebarSoonOpen') }" class="mt-6 border-t border-white/10 pt-1" @endif>
       @if (! empty($group['soon']))

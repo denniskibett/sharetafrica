@@ -119,3 +119,21 @@ Alpine.plugin(collapse);
 Alpine.plugin(intersect);
 window.Alpine = Alpine;
 Alpine.start();
+
+/**
+ * Pages change in place (Hotwire Turbo Drive): links and forms load in the background and only the page is swapped,
+ * no white flash or full reload; Alpine picks up the new page by itself. The sidebar is drawn again with each page (so
+ * the current item is highlighted) but keeps its collapsed state (persisted) and its scroll position (below). Downloads
+ * and anything marked data-turbo="false" load normally.
+ */
+import * as Turbo from '@hotwired/turbo';
+Turbo.config.drive.progressBarDelay = 150;
+let sideScroll = 0;
+const sideNav = () => document.querySelector('[data-side-scroll]');
+document.addEventListener('turbo:before-render', () => { sideScroll = sideNav()?.scrollTop ?? 0; });
+document.addEventListener('turbo:render', () => { const n = sideNav(); if (n) n.scrollTop = sideScroll; });
+// Files (receipts, statements, reports) are downloads, never a page visit
+document.addEventListener('turbo:click', (e) => {
+    const url = e.detail.url || '';
+    if (/\.(pdf|csv|xlsx?)(\?|$)|\/(report|statement|receipt|download|export)(\/|\?|$)/i.test(url)) e.preventDefault();
+});

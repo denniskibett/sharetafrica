@@ -44,6 +44,8 @@
 
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Boldonse&family=Geist+Mono:wght@400;500&display=swap">
 
+    {{-- Pages change in place (Turbo): never show a stale copy of a page while the fresh one loads --}}
+    <meta name="turbo-cache-control" content="no-preview">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     {{-- Instant page changes: the browser fetches a link's page when you hover it (Chrome/Edge; others ignore) --}}
     <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/logout","/t","/*\\?*","/admin/emails/*"]}},{"not":{"selector_matches":"[data-no-prefetch], [target=_blank]"}}]},"eagerness":"moderate"}]}</script>

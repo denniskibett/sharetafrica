@@ -31,6 +31,7 @@
         "@fullcalendar/interaction": "^6.1.17",
         "@fullcalendar/list": "^6.1.17",
         "@fullcalendar/timegrid": "^6.1.17",
+        "@hotwired/turbo": "8.0.21",
         "apexcharts": "^4.7.0",
         "chart.js": "^4.5.1",
         "dropzone": "^6.0.0-beta.2",

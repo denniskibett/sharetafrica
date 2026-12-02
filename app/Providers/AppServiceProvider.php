@@ -18,6 +18,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // After a deploy the new scripts and styles load with one full reload (pages otherwise change in place: Turbo)
+        \Illuminate\Support\Facades\Vite::useScriptTagAttributes(['data-turbo-track' => 'reload']);
+        \Illuminate\Support\Facades\Vite::useStyleTagAttributes(['data-turbo-track' => 'reload']);
+
         // Mail from queued jobs, the scheduler and commands uses the platform SMTP card too (web and API requests get it
         // from ApplyIntegrations): no MAIL_* secrets in .env. Each job re-reads it, so a changed card needs no restart.
         if ($this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
