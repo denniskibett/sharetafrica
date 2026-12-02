@@ -75,6 +75,9 @@ class Integrations
             'mail.mailers.smtp.host' => $c['host'],
             'mail.mailers.smtp.port' => (int) ($c['port'] ?? 587),
             'mail.mailers.smtp.scheme' => ($c['encryption'] ?? '') === 'ssl' ? 'smtps' : null,
+            // This server's own mail service (127.0.0.1): no STARTTLS on the loopback hop (its certificate names another
+            // site on the server); the mail service encrypts its own delivery onwards. Any other host keeps TLS.
+            'mail.mailers.smtp.auto_tls' => ! in_array(strtolower((string) $c['host']), ['127.0.0.1', 'localhost', '::1'], true),
             'mail.mailers.smtp.username' => $c['username'] ?? null,
             'mail.mailers.smtp.password' => $c['password'] ?? null,
             'mail.from.address' => $c['from_address'] ?? config('mail.from.address'),
