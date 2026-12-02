@@ -12,7 +12,7 @@
 @endphp
 
 @section('content')
-<div class="mx-auto max-w-[1100px] space-y-6">
+<div class="w-full space-y-6">
   <div>
     <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Pricing</h1>
     <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">

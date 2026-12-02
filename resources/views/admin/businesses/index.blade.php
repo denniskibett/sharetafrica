@@ -3,7 +3,7 @@
 @section('title', 'Businesses')
 
 @section('content')
-<div class="mx-auto max-w-[1100px] space-y-6">
+<div class="w-full space-y-6">
   <div>
     <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Businesses</h1>
     <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">Anyone with a Sharet account can register a business in Business settings. Check the registration, KRA PIN, directors and settlement account, then approve. Live API keys only take payments for verified businesses.</p>

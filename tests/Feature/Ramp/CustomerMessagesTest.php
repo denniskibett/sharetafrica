@@ -50,15 +50,21 @@ class CustomerMessagesTest extends TestCase
 
         $msgs = $this->smsTo('254712345678');
         $this->assertCount(2, $msgs);
-        $this->assertStringContainsString('approve KES 500.00 on the M-PESA prompt', $msgs[0]);
-        $this->assertStringContainsString('KES 500.00 added to your wallet', $msgs[1]);
+        $this->assertStringContainsString('Hi Jane, please enter your M-PESA PIN to add KES 500.00 to your Sharet wallet.', $msgs[0]);
+        $this->assertStringContainsString("Hi Jane, KES 500.00 is now in your Sharet wallet.\nCurrent balance: KES 500.00\nRef: ", $msgs[1]);
+        $this->assertStringContainsString('Enjoy Sharet! Invite friends: localhost/j/jane.wanjiru', $msgs[1]);
+        foreach ($msgs as $m) {
+            $this->assertMatchesRegularExpression('/^[\x{000A}\x{0020}-\x{007E}]*$/u', $m);   // standard SMS characters only
+        }
         Http::assertSent(fn ($r) => str_contains($r->url(), '/sms/send') && $r->hasHeader('Authorization', 'Bearer ks_live_x')
             && $r['sender_id'] === 'SHARETENT' && $r['message_type'] === 'transactional' && str_starts_with($r['idempotency_key'], 'sms:'));
 
+        $this->assertSame('jane.wanjiru', $jane->fresh()->handle);   // one @name, never a second
         $juma = $this->person('0722333444', 'Juma Otieno');
         $orders->transfer($jane, '@'.Handle::for($juma), '200');
-        $this->assertStringContainsString('KES 200.00 sent to @juma.otieno', last($this->smsTo('254712345678')));
-        $this->assertStringContainsString('you received KES 200.00 from @jane.wanjiru', last($this->smsTo('254722333444')));
+        $this->assertStringContainsString('Hi Jane, your transfer of KES 200.00 to Juma Otieno (@juma.otieno) was successful.', last($this->smsTo('254712345678')));
+        $this->assertStringContainsString('Current balance: KES 300.00', last($this->smsTo('254712345678')));
+        $this->assertStringContainsString("Hi Juma, you have received KES 200.00 from @jane.wanjiru.\nCurrent balance: KES 200.00", last($this->smsTo('254722333444')));
     }
 
     public function test_without_kenyasms_set_up_payments_carry_on_silently(): void

@@ -46,6 +46,7 @@ return [
         '5110' => ['name' => 'Bank charges', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5120' => ['name' => 'Card charges', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5130' => ['name' => 'PSP charges', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
+        '5200' => ['name' => 'Referral cashback (marketing)', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5900' => ['name' => 'Fraud and write-off losses', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
     ],
 

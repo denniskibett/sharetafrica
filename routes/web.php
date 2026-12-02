@@ -362,3 +362,12 @@ Route::get('/blog/{slug}', [PostController::class, 'publicShow'])->name('blog.sh
 */
 
 require __DIR__ . '/auth.php';
+
+// A person's invite link (in their SMS and receipts): remembers who invited the visitor, then opens sign-up
+Route::get('/j/{handle}', function (string $handle) {
+    if ($inviter = \App\Support\Handle::find($handle)) {
+        session(['invited_by' => $inviter->id]);
+    }
+
+    return redirect()->route('register');
+})->where('handle', '[A-Za-z0-9._-]{2,40}')->middleware('throttle:60,1')->name('invite');

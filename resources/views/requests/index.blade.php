@@ -11,7 +11,7 @@
 @endphp
 
 @section('content')
-<div class="mx-auto max-w-[1000px] space-y-6"
+<div class="w-full space-y-6"
      x-data="{ tab: 'to_pay', mode: null, data: { to_pay: [], sent: [] }, busy: false, errors: {}, msg: '',
                form: { to: '', amount: '', note: '', expires: '48h' }, split: { total: '', people: '', note: '', include_me: true },
                async load() { this.data = await (await fetch('{{ route('requests.data') }}', { headers: { Accept: 'application/json' } })).json() },

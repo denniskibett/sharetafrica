@@ -106,8 +106,11 @@ class PersonalRequests
         if (! $r->payer_phone) {
             return false;
         }
-        $msg = $r->payee->name.' asks you for KES '.Money::format($r->amount).($r->reference ? ' ('.Str::limit($r->reference, 40).')' : '')
-            .' on Sharet. Pay by M-PESA or your Sharet wallet: '.route('pay-request.show', $r->token).' Ref '.$r->public_id;
+        $msg = \App\Support\SmsText::lines([
+            'Hi, '.$r->payee->name.' asks you for KES '.Money::format($r->amount).($r->reference ? ' ('.Str::limit($r->reference, 40).')' : '').' on Sharet.',
+            'Pay by M-PESA or your Sharet wallet: '.route('pay-request.show', $r->token),
+            'Ref: '.$r->public_id,
+        ]);
 
         return Sms::send(Destination::phone($r->payer_phone, 'phone'), $msg, 'request:'.$r->id.':'.($r->reminded_at?->timestamp ?? 0));
     }

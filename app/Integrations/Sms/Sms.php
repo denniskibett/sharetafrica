@@ -11,7 +11,7 @@ class Sms
     /** $phone 2547…; $key makes a retry send once. True when KenyaSMS accepted it. */
     public static function send(string $phone, string $message, ?string $key = null): bool
     {
-        return KenyaSms::send($phone, $message, $key);
+        return KenyaSms::send($phone, \App\Support\SmsText::plain($message), $key);   // standard SMS characters only: one 160-character part, not Unicode
     }
 
     /** Integrations › KenyaSMS › Send test SMS: always to config('sms.test_to'), never to a customer. */
@@ -21,7 +21,7 @@ class Sms
         if (! $to) {
             return [false, 'SMS_TEST_TO is not a Kenyan mobile number.'];
         }
-        $ok = KenyaSms::send($to, 'Sharet test SMS via KenyaSMS ('.config('sms.kenyasms.sender_id').') at '.now('Africa/Nairobi')->format('H:i').'.', 'sms-test:'.now()->timestamp);
+        $ok = self::send($to, \App\Support\SmsText::lines(['Hi from Sharet! This is a test message: your SMS are working.', 'Sent '.now('Africa/Nairobi')->format('H:i, j M Y').'.', 'Enjoy Sharet!']), 'sms-test:'.now()->timestamp);
 
         return [$ok, $ok ? 'Test SMS sent to 0'.substr($to, 3).'.' : 'KenyaSMS did not accept the test SMS. Check the key (KENYASMS_KEY or this card) and that SMS_DRIVER=kenyasms.'];
     }

@@ -54,6 +54,11 @@ class RegisteredUserController extends Controller
             'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
         ]);
 
+        // Came through someone's invite link (sharet.africa/j/<@name>): remember who invited them
+        if (($by = $request->session()->pull('invited_by')) && $by !== $user->id && User::whereKey($by)->exists()) {
+            $user->forceFill(['referred_by' => $by, 'referred_at' => now()])->save();
+        }
+
         \App\Support\Footprint::record($user, $request, 'register');
 
         $codeFirst = \App\Support\EmailCode::enabled();
