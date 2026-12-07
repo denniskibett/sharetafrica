@@ -42,3 +42,28 @@ edited, cut off or inconsistent. The result is kept under `kyc.assist` with who 
 - **Settings:** Integrations › Claude (Anthropic), platform only (encrypted key, never in .env), model
   from the card, else `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`). Off until a key is saved.
 - Tests: `tests/Feature/Integrations/ClaudeTest.php` (Anthropic faked with `Http::fake`).
+
+## KYC for every account (8 Dec)
+
+`App\Support\KycRules`, settings in `config/kyc.php`.
+
+- **Staff are verified like customers.** Until `KYC_STAFF_FROM` (15 Dec 2026) an unverified staff member sees a
+  reminder; from then staff pages (routes behind a permission or role check) send them to their own verification
+  (`StaffVerified` middleware). Verifications and a person's page stay open so the review queue never stops.
+- **Overdue reviews alert staff.** A personal verification, a complete business verification or a sandbox request
+  waiting more than `KYC_OVERDUE_HOURS` (24) is listed in red on Verifications, and `kyc:overdue` (hourly) emails staff
+  with `admin.users` once a day per case.
+- **Reminders to verify** (`kyc:remind`, daily 10:00): invited, in-progress or active people with no verification get
+  up to three (at once, then 2 and 4 days later) by SMS, and by email when the email is verified. **Off until an admin
+  reads the wording on Verifications and switches them on** (System `kyc.reminders`).
+- **Every account has a role:** `php artisan users:fix-roles` lists accounts with none, `--apply` gives waiting_list
+  (waiting, invited, part-way) or the chosen kind for active accounts (individual by default).
+
+## Business sandbox
+
+`App\Sandbox\Sandbox`. A duplicate of every table in its own database (connection `sandbox`, SQLite file
+`storage/app/sandbox/sandbox.sqlite`, `php artisan sandbox:migrate`, run by deploy). Inside it the real engine runs
+(orders, ledger, fees, AML) on the simulator with play money; SMS, email and outside calls are blocked, and nothing
+live is read as money or written. A business gets it after **full KYB and the owner's verification**, when it asks
+in Business › Sandbox and **staff open it** in Administration › Businesses (logged; closing needs a reason).
+Test numbers: ending 0000 fails, 9999 answers late. Test @names: test.landlord, test.agent, test.supplier.

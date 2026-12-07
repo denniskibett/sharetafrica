@@ -156,6 +156,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/business/logo', [CompanySettingsController::class, 'logo'])->name('settings.company.logo');
     Route::post('/settings/business/documents/{type}', [CompanySettingsController::class, 'uploadDocument'])->middleware('throttle:30,1')->name('settings.company.document.upload');
     Route::get('/settings/business/documents/{type}', [CompanySettingsController::class, 'document'])->name('settings.company.document');
+    // Business › Sandbox: play money through the real payment engine, in its own database (App\Sandbox\Sandbox)
+    Route::controller(\App\Http\Controllers\Business\SandboxController::class)->prefix('business/sandbox')->name('business.sandbox')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/ask', 'ask')->middleware('throttle:10,1')->name('.ask');
+        Route::post('/money', 'money')->middleware('throttle:30,1,sandbox')->name('.money');
+        Route::post('/pay', 'pay')->middleware('throttle:30,1,sandbox')->name('.pay');
+    });
 
     // People lists and reports (admins and support)
     Route::middleware('permission:admin.users')->group(function () {
@@ -166,10 +173,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/users/{user}/verification', [UserController::class, 'verify'])->name('users.verify');
         Route::post('/users/{user}/verification/claude', [UserController::class, 'readWithClaude'])->middleware('throttle:20,1,claude-read')->name('users.verify.claude');
         Route::get('/admin/verifications', [\App\Http\Controllers\Admin\VerificationsController::class, 'index'])->name('admin.verifications.index');
+        Route::post('/admin/verifications/reminders', [\App\Http\Controllers\Admin\VerificationsController::class, 'reminders'])->name('admin.verifications.reminders');
         Route::post('/admin/verifications/unfreeze/{user}', [\App\Http\Controllers\Admin\VerificationsController::class, 'unfreeze'])->name('admin.verifications.unfreeze');
         Route::get('/admin/businesses', [\App\Http\Controllers\Admin\BusinessesController::class, 'index'])->name('admin.businesses.index');
         Route::post('/admin/businesses/{company}/decision', [\App\Http\Controllers\Admin\BusinessesController::class, 'decide'])->name('admin.businesses.decide');
         Route::get('/admin/businesses/{company}/documents/{type}', [\App\Http\Controllers\Admin\BusinessesController::class, 'document'])->name('admin.businesses.document');
+        Route::post('/admin/businesses/{company}/sandbox', [\App\Http\Controllers\Admin\BusinessesController::class, 'sandbox'])->name('admin.businesses.sandbox');
         Route::view('/reports', 'reports.index')->name('reports.index');
     });
 

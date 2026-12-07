@@ -19,6 +19,42 @@
     @endforeach
   </nav>
 
+  @if ($kycRules['overdue']->isNotEmpty())
+    <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm dark:border-red-500/30 dark:bg-red-500/10">
+      <p class="font-medium text-red-800 dark:text-red-200">{{ $kycRules['overdue']->count() }} waiting more than {{ $kycRules['hours'] }} hours. Staff get an email about these once a day until someone decides.</p>
+      <ul class="mt-2 space-y-1 text-red-900 dark:text-red-100">
+        @foreach ($kycRules['overdue'] as $c)
+          <li><a href="{{ $c['url'] }}" class="underline">{{ $c['name'] }}</a> · {{ $c['kind'] }} · waiting {{ $c['since']->diffForHumans(null, true) }}</li>
+        @endforeach
+      </ul>
+    </div>
+  @endif
+
+  <details class="rounded-2xl border border-gray-200 bg-white p-4 text-sm dark:border-gray-800 dark:bg-white/[0.03]" @if (! $kycRules['reminders']) open @endif>
+    <summary class="cursor-pointer font-medium text-gray-900 dark:text-white">
+      Reminders to verify: {{ $kycRules['reminders'] ? 'on' : 'off' }} · {{ $kycRules['unverified'] }} people not verified, {{ $kycRules['due'] }} due a reminder
+    </summary>
+    <p class="mt-2 text-gray-600 dark:text-gray-400">People who were invited or are active but have not verified get up to three reminders (the first at once, then 2 and 4 days later) by SMS, and by email when their email is verified. Sent daily at 10:00. Nobody on the waiting list, nobody waiting for us.
+      @if ($kycRules['changed']) Last switched {{ $kycRules['changed']['state'] }} by {{ $kycRules['changed']['by'] }}, {{ \Illuminate\Support\Carbon::parse($kycRules['changed']['at'])->timezone('Africa/Nairobi')->format('j M, H:i') }}.@endif</p>
+    <div class="mt-3 grid gap-3 lg:grid-cols-3">
+      @foreach ($kycRules['wording'] as $i => [$sms, $subject, $lines])
+        <div class="rounded-xl bg-gray-50 p-3 dark:bg-white/[0.04]">
+          <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Reminder {{ $i + 1 }} · SMS ({{ mb_strlen($sms) }} characters)</p>
+          <p class="mt-1 text-gray-800 dark:text-gray-200">{{ $sms }}</p>
+          <p class="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Email: {{ $subject }}</p>
+          @foreach ($lines as $line)<p class="mt-1 text-gray-700 dark:text-gray-300">{{ $line }}</p>@endforeach
+        </div>
+      @endforeach
+    </div>
+    @if ($kycRules['can_switch'])
+      <form method="POST" action="{{ route('admin.verifications.reminders') }}" class="mt-3">
+        @csrf
+        <input type="hidden" name="state" value="{{ $kycRules['reminders'] ? 'off' : 'on' }}">
+        <x-ui.button type="submit" :variant="$kycRules['reminders'] ? 'secondary' : 'primary'">{{ $kycRules['reminders'] ? 'Switch reminders off' : 'Approve this wording and switch reminders on' }}</x-ui.button>
+      </form>
+    @endif
+  </details>
+
   @if (session('status'))
     <p class="rounded-xl bg-gray-100 px-4 py-3 text-sm text-gray-800 dark:bg-white/[0.06] dark:text-gray-200">{{ session('status') }}</p>
   @endif

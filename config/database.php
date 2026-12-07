@@ -45,6 +45,18 @@ return [
             'synchronous' => null,
         ],
 
+        // The business sandbox (App\Sandbox\Sandbox): the same tables as live, in their own SQLite file, with play money.
+        // Nothing in it is ever read as live money and nothing live is ever written to it.
+        'sandbox' => [
+            'driver' => 'sqlite',
+            'database' => env('SANDBOX_DB_PATH', env('DB_CONNECTION') === 'sqlite' && env('DB_DATABASE') === ':memory:' ? ':memory:' : storage_path('app/sandbox/sandbox.sqlite')),
+            'prefix' => '',
+            'foreign_key_constraints' => false,
+            'busy_timeout' => 5000,
+            'journal_mode' => 'wal',
+            'synchronous' => null,
+        ],
+
         'mysql' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),

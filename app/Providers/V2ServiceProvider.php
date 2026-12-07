@@ -40,6 +40,8 @@ class V2ServiceProvider extends ServiceProvider
             ->middleware('throttle:120,1,rails-daraja-timeout')->name('rails.daraja.timeout');
 
         // Every email's two times: triggered and delivered (App\Support\MessageTracking)
+        // The business sandbox never emails anyone: returning false cancels the message (before it is tracked)
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, fn () => \App\Sandbox\Sandbox::active() ? false : null);
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, [\App\Support\MessageTracking::class, 'emailSending']);
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, [\App\Support\MessageTracking::class, 'emailSent']);
 
@@ -70,6 +72,8 @@ class V2ServiceProvider extends ServiceProvider
             $schedule->call(fn () => \App\Ramp\RailMargins::check())->dailyAt('08:15')->timezone('Africa/Nairobi')->name('rails:margins')->withoutOverlapping();
             // Referral cashback earned yesterday goes into each inviter's wallet: one credit, one activity line
             $schedule->call(fn () => \App\Referrals\Referrals::pay())->dailyAt('07:00')->timezone('Africa/Nairobi')->name('referrals:pay')->withoutOverlapping();
+            $schedule->command('kyc:overdue')->hourlyAt(5)->withoutOverlapping();
+            $schedule->command('kyc:remind')->dailyAt('10:00')->timezone('Africa/Nairobi')->withoutOverlapping();
             $schedule->command('db:backup')->dailyAt('01:30')->timezone('Africa/Nairobi')->withoutOverlapping();
         });
     }
