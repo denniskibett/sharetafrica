@@ -113,6 +113,7 @@ run "set -e
   [ -L public/storage ] || sudo -u $OWNER ln -s ../storage/app/public public/storage
   rm -f bootstrap/cache/*.php
   sudo -u $OWNER $PHP artisan optimize
+  sudo -u $OWNER $PHP artisan sandbox:migrate >/dev/null   # the business sandbox (storage/app/sandbox): same tables as live
   /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || true   # graceful: PHP workers reload, so OPcache drops the old files
   rm -rf $RELEASE"
 

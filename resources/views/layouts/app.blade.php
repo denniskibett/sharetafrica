@@ -377,6 +377,12 @@
         <main id="main" class="flex-1" tabindex="-1">
             {{-- Full width on every screen: the content fills what the sidebar leaves, collapsed or not --}}
             <div class="w-full p-4 md:p-6 2xl:p-8">
+                @if (($staffKyc ?? null) && ! request()->routeIs('profile.*'))
+                  <a href="{{ route('profile.edit') }}#verification" class="mb-4 block rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    {{ $staffKyc === 'locked' ? 'Staff pages are closed until your own account is verified.' : 'Staff are verified like customers: verify your account (ID and selfies) by '.\Illuminate\Support\Carbon::parse(config('kyc.staff_from'))->format('j M').', or staff pages close until you do.' }}
+                    <span class="font-medium underline">Verify now</span>
+                  </a>
+                @endif
                 @yield('content')
                 {{ $slot ?? '' }}
             </div>

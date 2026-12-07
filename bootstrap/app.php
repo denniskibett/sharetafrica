@@ -14,7 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // Mail goes out through the company's (or platform's) SMTP saved in Integrations
         // SystemGuard (lockdown, ledger freeze, inactive accounts, staff money consoles) runs once the route and session are known
-        $middleware->web(append: [\App\Http\Middleware\ApplyIntegrations::class, \App\Http\Middleware\SystemGuard::class]);
+        $middleware->web(append: [\App\Http\Middleware\ApplyIntegrations::class, \App\Http\Middleware\SystemGuard::class, \App\Http\Middleware\StaffVerified::class]);
         $middleware->api(append: [\App\Http\Middleware\ApplyIntegrations::class, \App\Http\Middleware\SystemGuard::class]); // the app API sends mail too
         $middleware->prepend(\App\Http\Middleware\SecurityHeaders::class); // every response, API and errors included
         // Analytics beacons are anonymous and carry no state change worth forging

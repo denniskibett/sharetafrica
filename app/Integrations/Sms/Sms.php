@@ -12,6 +12,9 @@ class Sms
     public static function send(string $phone, string $message, ?string $key = null): bool
     {
         $text = \App\Support\SmsText::plain($message);   // standard SMS characters only: one 160-character part, not Unicode
+        if (\App\Sandbox\Sandbox::active()) {   // the business sandbox never texts anyone
+            return true;
+        }
         $log = \App\Support\MessageTracking::smsTriggered($phone, $text, $key);
         $r = KenyaSms::sendDetailed($phone, $text, $key);
         \App\Support\MessageTracking::smsAccepted($log, $r);

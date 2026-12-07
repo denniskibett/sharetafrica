@@ -58,6 +58,23 @@
             <span class="text-xs text-gray-500">Your own business: another staff member reviews it.</span>
           @endunless
         </div>
+        {{-- Sandbox: play money through the real engine, only after full KYB and the owner's verification --}}
+        <div class="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 px-3 py-2 text-xs dark:bg-white/[0.04]"
+             x-data="{ sbusy: false, async sandbox(decision) { const reason = decision === 'revoke' ? prompt('Why close the sandbox? The owner sees this.') : null;
+               if (decision === 'revoke' && !reason) return; this.sbusy = true;
+               try { await window.sharet.send('POST', '{{ route('admin.businesses.sandbox', $b) }}', { decision, reason }); window.location.reload(); }
+               catch (e) { err = Object.values(e.errors || {})[0]?.[0] || e.body?.message || 'That did not work.'; } finally { this.sbusy = false; } } }">
+          <span class="font-medium text-gray-700 dark:text-gray-300">Sandbox:</span>
+          <span>{{ ['none' => 'not asked', 'requested' => 'asked, waiting for you', 'approved' => 'open', 'revoked' => 'closed'][$b->sandbox_status] ?? $b->sandbox_status }}</span>
+          @if ($b->sandbox_missing && $b->sandbox_status !== 'approved')<span class="text-amber-700 dark:text-amber-400">Needs: {{ implode('; ', $b->sandbox_missing) }}</span>@endif
+          @unless ($own)
+            @if ($b->sandbox_status !== 'approved' && ! $b->sandbox_missing)
+              <button type="button" class="font-medium text-gray-900 underline dark:text-white" x-bind:disabled="sbusy" @click="sandbox('approve')">Open sandbox</button>
+            @elseif ($b->sandbox_status === 'approved')
+              <button type="button" class="font-medium text-gray-900 underline dark:text-white" x-bind:disabled="sbusy" @click="sandbox('revoke')">Close sandbox</button>
+            @endif
+          @endunless
+        </div>
         <div x-show="open" x-cloak class="mt-3 space-y-2">
           <x-ui.field label="Reason (the owner sees it)" name="reason" model="reason" placeholder="The KRA PIN does not match the registered name." />
           <x-ui.button variant="secondary" x-bind:disabled="busy" @click="decide('reject')">Send back</x-ui.button>
