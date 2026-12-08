@@ -16,10 +16,10 @@ class KycRulesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function staff(string $level = 'none'): User
+    private function staff(string $level = 'none', string $roleName = 'super_admin'): User
     {
         $u = User::factory()->create(['onboarding_status' => 'active', 'kyc_level' => $level]);
-        $role = Role::findOrCreate('super_admin', 'web');
+        $role = Role::findOrCreate($roleName, 'web');
         $role->givePermissionTo(Permission::findOrCreate('admin.users', 'web'));
         $u->assignRole($role);
 
@@ -28,7 +28,7 @@ class KycRulesTest extends TestCase
 
     public function test_unverified_staff_get_a_reminder_then_staff_pages_close_except_the_review_queue(): void
     {
-        $staff = $this->staff();
+        $staff = $this->staff(roleName: 'operations');
         config(['kyc.staff_from' => now('Africa/Nairobi')->addDays(3)->toDateString()]);
         $this->actingAs($staff)->get('/admin/businesses')->assertOk()->assertSee('Staff are verified like customers');
 
@@ -39,6 +39,11 @@ class KycRulesTest extends TestCase
 
         $staff->forceFill(['kyc_level' => 'basic'])->save();
         $this->actingAs($staff->fresh())->get('/admin/businesses')->assertOk()->assertDontSee('Staff are verified like customers');
+
+        // super admins and sys admins never need to verify
+        foreach (['super_admin', 'admin'] as $r) {
+            $this->actingAs($this->staff(roleName: $r))->get('/admin/businesses')->assertOk()->assertDontSee('Staff are verified like customers');
+        }
     }
 
     public function test_cases_waiting_over_a_day_alert_staff_once_a_day_and_show_on_verifications(): void
