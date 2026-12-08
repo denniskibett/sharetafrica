@@ -47,7 +47,7 @@ edited, cut off or inconsistent. The result is kept under `kyc.assist` with who 
 
 `App\Support\KycRules`, settings in `config/kyc.php`.
 
-- **Staff are verified like customers.** Until `KYC_STAFF_FROM` (15 Dec 2026) an unverified staff member sees a
+- **Staff are verified like customers** (support, operations, techie; super admins and sys admins are exempt, you decided 8 Dec). Until `KYC_STAFF_FROM` (15 Dec 2026) an unverified staff member sees a
   reminder; from then staff pages (routes behind a permission or role check) send them to their own verification
   (`StaffVerified` middleware). Verifications and a person's page stay open so the review queue never stops.
 - **Overdue reviews alert staff.** A personal verification, a complete business verification or a sandbox request

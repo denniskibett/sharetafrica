@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Proper KYC for every account (you decided, 8 Dec):
- *  - Staff are verified like customers. Until config kyc.staff_from they see a reminder; from then a staff member who
+ *  - Staff are verified like customers (super admins and sys admins excepted). Until config kyc.staff_from they see a reminder; from then a staff member who
  *    is not verified can only reach their own verification and the review queue (so the queue never stops).
  *  - A case waiting for staff more than kyc.overdue_hours (people, businesses, sandbox requests) alerts staff by email
  *    once a day until someone decides it, and shows on Verifications.
@@ -21,6 +21,9 @@ use Illuminate\Support\Collection;
 final class KycRules
 {
     public const STAFF_ROLES = ['support', 'operations', 'admin', 'super_admin', 'techie'];
+
+    /** Staff roles that never need verifying. */
+    public const EXEMPT = ['super_admin', 'admin'];
 
     /** Reminder n (1-based) is sent this many days after the previous one (the first: as soon as they qualify). */
     public const REMINDER_GAPS = [0, 2, 4];
@@ -40,7 +43,8 @@ final class KycRules
     /** null: nothing to say · 'due': reminder (grace) · 'locked': staff pages closed until verified. */
     public static function staffState(?User $user): ?string
     {
-        if (! self::isStaff($user) || self::verified($user)) {
+        // Super admins and sys admins (admin) need no verification (you decided, 8 Dec)
+        if (! self::isStaff($user) || self::verified($user) || $user->hasAnyRole(self::EXEMPT)) {
             return null;
         }
 
