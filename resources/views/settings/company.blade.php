@@ -147,5 +147,35 @@
 
     <div class="flex justify-end"><x-ui.button type="submit" icon="check" x-bind:disabled="busy"><span x-text="d.exists ? 'Save business details' : 'Create my business'"></span></x-ui.button></div>
   </form>
+
+  {{-- Connected apps (docs/v2/INTEGRATION.md §6): platforms an owner allowed to act for the business wallet. Owners only. --}}
+  <div x-show="!loading && d.exists && apps.owner" x-cloak class="mt-6"
+       x-data="{ apps: { owner: false, rows: [] }, appErr: '',
+                 async loadApps() { const r = await fetch('{{ route('connections.business') }}', { headers: { Accept: 'application/json' } });
+                   this.apps = r.ok ? { owner: true, rows: (await r.json()).data } : { owner: false, rows: [] } },
+                 async disconnect(row) { this.appErr = '';
+                   try { await sharet.send('POST', '{{ url('settings/business/connections') }}/' + row.id + '/disconnect', {}); await this.loadApps() }
+                   catch (e) { this.appErr = e.body?.message || 'That did not work. Try again.' } } }"
+       x-init="loadApps()">
+    <x-ui.card title="Connected apps" subtitle="Platforms an owner allowed to collect for or send from the business wallet. Disconnecting stops them straight away.">
+      <p x-show="appErr" x-text="appErr" class="mb-3 text-sm text-red-600 dark:text-red-400" role="alert"></p>
+      <ul class="divide-y divide-gray-100 dark:divide-gray-800">
+        <template x-for="row in apps.rows" :key="row.id">
+          <li class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
+            <div class="min-w-0 flex-1 text-sm">
+              <p class="font-semibold text-gray-900 dark:text-white"><span x-text="row.platform"></span>
+                <span x-show="row.environment === 'test'" class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">Sandbox</span></p>
+              <p class="text-gray-500 dark:text-gray-400">May <span x-text="row.scopes"></span>
+                <span x-show="row.status === 'active'"> · since <span x-text="row.since"></span></span>
+                <span x-show="row.status === 'awaiting_approval'"> · waiting for a second approver (<span x-text="row.approvals"></span>)</span></p>
+              <a x-show="row.url" :href="row.url" class="text-xs font-medium text-gray-700 underline underline-offset-4 dark:text-gray-300">Approval page</a>
+            </div>
+            <x-ui.button variant="secondary" type="button" x-on:click="disconnect(row)"><span x-text="row.status === 'active' ? 'Disconnect' : 'Cancel'"></span></x-ui.button>
+          </li>
+        </template>
+      </ul>
+      <p x-show="!apps.rows.length" class="text-sm text-gray-500 dark:text-gray-400">No apps are connected to this business. When a platform like Breve sends you a connect link, choose the business on it.</p>
+    </x-ui.card>
+  </div>
 </div>
 @endsection

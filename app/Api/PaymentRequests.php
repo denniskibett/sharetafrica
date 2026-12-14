@@ -34,6 +34,9 @@ final class PaymentRequests
         if ($key->isLive() && ! $key->company?->verified_at) {
             throw new ApiError(403, 'business_not_verified', 'Your business isn\'t verified yet', 'Live payment requests need a verified business. Use a sk_test_ key meanwhile.');
         }
+        if ($key->isLive()) {
+            Connections::assertAccountVerified($payee, 'payment requests');
+        }
         $cents = PaymentInput::read(['amount' => $input['amount'] ?? '', 'to' => ['sharet_id' => $payee->sharet_id]], new User)['cents'];
 
         $payer = (array) ($input['payer'] ?? []);

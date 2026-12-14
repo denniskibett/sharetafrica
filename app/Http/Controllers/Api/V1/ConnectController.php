@@ -23,7 +23,7 @@ class ConnectController extends Controller
 
     public function index(Request $request)
     {
-        return response()->json(['data' => $this->mine($request)->whereIn('status', ['active', 'pending'])->latest()->limit(500)->get()
+        return response()->json(['data' => $this->mine($request)->whereIn('status', ['active', 'pending', 'awaiting_approval'])->latest()->limit(500)->get()
             ->map(fn (ApiConnection $c) => Connections::present($c))]);
     }
 

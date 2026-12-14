@@ -2,12 +2,16 @@
 
 namespace App\Api;
 
+use App\Business\Team;
 use App\Models\ApiConnection;
 use App\Models\ApiKey;
+use App\Models\BusinessMember;
+use App\Models\Company;
 use App\Models\User;
 use App\Support\Handle;
 use App\Support\SharetId;
 use App\Support\TransactionPin;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -16,7 +20,9 @@ use Illuminate\Validation\ValidationException;
  *  1. The platform asks for a link: POST /api/v1/connect/links ("connect" scope) with the scopes it wants.
  *  2. The person opens /connect/{token}, signs in, reads what the platform may do, and approves with their PIN.
  *  3. The platform acts for them with "Sharet-Account: SH-…", only within the approved scopes; their own limits apply.
- *  4. Either side can disconnect at any time (the person in Account › Connected apps).
+ *  4. Either side can disconnect at any time (the person in Account › Connected apps; a business's owner in Business settings).
+ * A business wallet can be connected too: an owner chooses the business on the consent page; a payout connection then
+ * needs a second owner or checker (config business.connect_payout_approvals) before it is active, like a payout batch.
  * Owner's rule (7 Nov): connected accounts receive and send; free inside Sharet, charged outside.
  */
 final class Connections
@@ -47,29 +53,102 @@ final class Connections
         ]);
     }
 
-    public function approve(ApiConnection $c, User $user, ?string $pin): ApiConnection
+    /**
+     * The person approves the link with their PIN, for their own account ($account null or "personal") or for a
+     * business wallet they may connect ($account = the business's Sharet ID; see businessesFor()). A business link with
+     * the payout scope waits in "awaiting_approval" until enough different people (owner or checker) have approved it.
+     */
+    public function approve(ApiConnection $c, User $user, ?string $pin, ?string $account = null): ApiConnection
     {
-        $this->assertPending($c);
-        if ($user->is($c->platform) || $user->is_business_wallet) {
+        $this->assertOpen($c);
+        if ($c->status === 'awaiting_approval') {
+            return $this->secondApproval($c, $user, $pin);
+        }
+        if ($user->is_business_wallet) {
             throw ValidationException::withMessages(['connect' => 'You can\'t connect this account to itself.']);
+        }
+
+        $company = null;
+        $member = null;
+        if (filled($account) && $account !== 'personal') {
+            [$company, $member] = $this->businessFor($user, (string) $account);
+            $holder = $company->walletUser();
+        } else {
+            $holder = $user;
+        }
+        if ($holder->is($c->platform)) {
+            throw ValidationException::withMessages(['connect' => 'You can\'t connect this account to itself.']);
+        }
+
+        $needed = $company ? self::approvalsNeeded($c) : 1;
+        if ($company && $needed > 1 && self::otherApprovers($company, $user) < $needed - 1) {
+            throw ValidationException::withMessages(['account' => 'Letting an app send money from '.$company->name.' needs '.$needed.' people: you and an owner or checker. Add one in Team first, or ask only to collect.']);
         }
         TransactionPin::check($user, $pin);
 
-        // One live connection per platform and person: a new approval replaces the old one
-        ApiConnection::where('platform_user_id', $c->platform_user_id)->where('account_user_id', $user->id)
-            ->where('environment', $c->environment)->where('status', 'active')->update(['status' => 'revoked', 'revoked_at' => now()]);
-        $c->update(['account_user_id' => $user->id, 'status' => 'active', 'approved_at' => now()]);
-        $this->webhooks->fire($c->platform, $c->environment, 'account.connected', self::present($c->fresh()));
+        DB::transaction(function () use ($c, $holder, $company, $needed, $user, $member) {
+            if (ApiConnection::whereKey($c->id)->lockForUpdate()->value('status') !== 'pending') {
+                throw ValidationException::withMessages(['connect' => 'This link has already been used or has expired. Ask for a new one.']);
+            }
+            $c->update([
+                'account_user_id' => $holder->id, 'company_id' => $company?->id, 'approvals_needed' => $needed,
+                'approvals' => [self::approval($user, $member)],
+            ]);
+        });
 
-        return $c->fresh();
+        return $needed > 1 ? $this->awaiting($c) : $this->activate($c);
     }
 
     public function decline(ApiConnection $c, User $user): ApiConnection
     {
-        $this->assertPending($c);
+        $this->assertOpen($c);
+        if ($c->status === 'awaiting_approval') {
+            $this->approverOf($c, $user);
+            $c->update(['status' => 'declined']);
+
+            return $c->fresh();
+        }
         $c->update(['account_user_id' => $user->id, 'status' => 'declined']);
 
         return $c->fresh();
+    }
+
+    /**
+     * Businesses this person may connect: [Company, BusinessMember] pairs where their team role is one of
+     * config business.connect_roles (owner by default). The person who registered a business is its owner.
+     *
+     * @return \Illuminate\Support\Collection<int, array{0: Company, 1: BusinessMember}>
+     */
+    public static function businessesFor(User $user): \Illuminate\Support\Collection
+    {
+        if ($user->is_business_wallet) {
+            return collect();
+        }
+        if ($user->company_id && ($own = Company::find($user->company_id))) {
+            Team::ensureOwner($own);
+        }
+
+        return BusinessMember::where('user_id', $user->id)->whereIn('role', (array) config('business.connect_roles', ['owner']))
+            ->with('company')->orderBy('id')->get()
+            ->filter(fn (BusinessMember $m) => $m->company !== null)
+            ->map(fn (BusinessMember $m) => [$m->company, $m])->values();
+    }
+
+    /** Approvals a business link needs: payout scope = business.connect_payout_approvals (two people by default); collect only = one. */
+    public static function approvalsNeeded(ApiConnection $c): int
+    {
+        return in_array('payout', (array) $c->scopes, true) ? max(1, (int) config('business.connect_payout_approvals', 2)) : 1;
+    }
+
+    /** May this person give the next approval on a business link waiting for one? Owner or checker, not already approved. */
+    public static function canApproveNext(ApiConnection $c, ?User $user): bool
+    {
+        if (! $user || $c->status !== 'awaiting_approval' || ! $c->company_id) {
+            return false;
+        }
+        $m = BusinessMember::where('company_id', $c->company_id)->where('user_id', $user->id)->first();
+
+        return Team::can($m, 'approve') && ! collect($c->approvals)->contains('user_id', $user->id);
     }
 
     /** Either side disconnects. The platform is told (account.disconnected). */
@@ -81,6 +160,17 @@ final class Connections
         }
 
         return $c->fresh();
+    }
+
+    /**
+     * Live money for a connected business wallet needs that business's own verification (KYB), not just the
+     * platform's. Personal accounts and the platform's own wallet are checked as before.
+     */
+    public static function assertAccountVerified(User $account, string $what): void
+    {
+        if ($account->is_business_wallet && $account->company_id && ! Company::whereKey($account->company_id)->value('verified_at')) {
+            throw new ApiError(403, 'business_not_verified', 'That business isn\'t verified yet', 'Live '.$what.' for '.$account->name.' need its own verified business on Sharet (registration, KRA PIN, directors, settlement account).');
+        }
     }
 
     /** The account a request acts for when it sends "Sharet-Account": an active connection of this platform, or a 403. */
@@ -104,19 +194,103 @@ final class Connections
             'environment' => $c->environment,
             'status' => $c->status,
             'scopes' => $c->scopes,
-            'account' => $c->account ? ['sharet_id' => $c->account->sharet_id, 'handle' => '@'.Handle::for($c->account)] : null,
+            'account' => $c->account ? [
+                'sharet_id' => $c->account->sharet_id, 'handle' => '@'.Handle::for($c->account),
+                'type' => $c->account->is_business_wallet ? 'business' : 'personal',
+                'business_name' => $c->account->is_business_wallet ? ($c->company?->name ?? $c->account->name) : null,
+            ] : null,
             'reference' => $c->reference,
-            'url' => $c->status === 'pending' ? route('connect.show', $c->token) : null,
-            'expires_at' => $c->status === 'pending' ? $c->expires_at->toIso8601String() : null,
+            'url' => in_array($c->status, ['pending', 'awaiting_approval'], true) ? route('connect.show', $c->token) : null,
+            'expires_at' => in_array($c->status, ['pending', 'awaiting_approval'], true) ? $c->expires_at->toIso8601String() : null,
+            'approvals' => ['needed' => (int) ($c->approvals_needed ?: 1), 'given' => count((array) $c->approvals)],
             'approved_at' => $c->approved_at?->toIso8601String(),
             'revoked_at' => $c->revoked_at?->toIso8601String(),
         ];
     }
 
-    private function assertPending(ApiConnection $c): void
+    private function assertOpen(ApiConnection $c): void
     {
-        if ($c->status !== 'pending' || $c->expires_at->isPast()) {
+        if (! in_array($c->status, ['pending', 'awaiting_approval'], true) || $c->expires_at->isPast()) {
             throw ValidationException::withMessages(['connect' => 'This link has already been used or has expired. Ask for a new one.']);
         }
+    }
+
+    /** The second (or later) person approves a business link with their PIN. */
+    private function secondApproval(ApiConnection $c, User $user, ?string $pin): ApiConnection
+    {
+        $member = $this->approverOf($c, $user);
+        if (collect($c->approvals)->contains('user_id', $user->id)) {
+            throw ValidationException::withMessages(['connect' => 'You have approved this already. It needs a different owner or checker of the business.']);
+        }
+        TransactionPin::check($user, $pin);
+
+        $done = DB::transaction(function () use ($c, $user, $member) {
+            $fresh = ApiConnection::whereKey($c->id)->lockForUpdate()->first();
+            if ($fresh->status !== 'awaiting_approval') {
+                throw ValidationException::withMessages(['connect' => 'This link has already been used or has expired. Ask for a new one.']);
+            }
+            $approvals = (array) $fresh->approvals;
+            $approvals[] = self::approval($user, $member);
+            $fresh->update(['approvals' => $approvals]);
+
+            return count($approvals) >= $fresh->approvals_needed;
+        });
+
+        return $done ? $this->activate($c->fresh()) : $c->fresh();
+    }
+
+    /** Owner or checker of the business this link is for, or a validation error. */
+    private function approverOf(ApiConnection $c, User $user): BusinessMember
+    {
+        $m = BusinessMember::where('company_id', $c->company_id)->where('user_id', $user->id)->first();
+        if (! Team::can($m, 'approve')) {
+            throw ValidationException::withMessages(['connect' => 'Only an owner or checker of '.($c->company?->name ?? 'the business').' can approve or decline this.']);
+        }
+
+        return $m;
+    }
+
+    private function awaiting(ApiConnection $c): ApiConnection
+    {
+        $c->update(['status' => 'awaiting_approval']);
+
+        return $c->fresh();
+    }
+
+    /** One live connection per platform and account: a new approval replaces the old one. The platform is told. */
+    private function activate(ApiConnection $c): ApiConnection
+    {
+        ApiConnection::where('platform_user_id', $c->platform_user_id)->where('account_user_id', $c->account_user_id)->whereKeyNot($c->id)
+            ->where('environment', $c->environment)->where('status', 'active')->update(['status' => 'revoked', 'revoked_at' => now()]);
+        $c->update(['status' => 'active', 'approved_at' => now()]);
+        $this->webhooks->fire($c->platform, $c->environment, 'account.connected', self::present($c->fresh()));
+
+        return $c->fresh();
+    }
+
+    /** The business this person chose (by its Sharet ID), if they may connect it; otherwise a validation error. */
+    private function businessFor(User $user, string $account): array
+    {
+        $id = SharetId::normalise($account);
+        $match = $id ? self::businessesFor($user)->first(fn ($pair) => $pair[0]->sharet_id === $id) : null;
+        if (! $match) {
+            $member = $id ? BusinessMember::where('user_id', $user->id)->whereHas('company', fn ($q) => $q->where('sharet_id', $id))->exists() : false;
+            throw ValidationException::withMessages(['account' => $member
+                ? 'Only an owner of the business can connect it. Ask the owner, or connect your personal account.'
+                : 'You can connect only your own account or a business you own on Sharet.']);
+        }
+
+        return $match;
+    }
+
+    /** People who could give the remaining approvals for a business: owners and checkers other than this person. */
+    private static function otherApprovers(Company $company, User $user): int
+    {
+        return BusinessMember::where('company_id', $company->id)->where('user_id', '!=', $user->id)->whereIn('role', ['owner', 'checker'])->count();
+    }
+
+    private static function approval(User $user, ?BusinessMember $m): array
+    {
+        return ['user_id' => $user->id, 'name' => $user->name, 'role' => $m?->role, 'at' => now()->toIso8601String()];
     }
 }

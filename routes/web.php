@@ -52,6 +52,9 @@ Route::prefix('connect/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->control
 Route::middleware('auth')->controller(\App\Http\Controllers\ConnectConsentController::class)->group(function () {
     Route::get('/connected-apps', 'index')->name('connections.index');
     Route::post('/connected-apps/{connection}/disconnect', 'revoke')->name('connections.revoke');
+    // Business settings › Connected apps: owners see and disconnect platforms connected to the business wallet
+    Route::get('/settings/business/connections', 'business')->name('connections.business');
+    Route::post('/settings/business/connections/{connection}/disconnect', 'revokeBusiness')->name('connections.business.revoke');
 });
 
 // Public API docs (the contract: docs/v2/INTEGRATION.md). Error types link to /docs/errors#type.

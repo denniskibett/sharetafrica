@@ -13,7 +13,7 @@
         'missing_scope' => [403, 'The key doesn\'t have the scope this call needs. Add it under Access in Developers › API keys.'],
         'ip_allow_list_required' => [403, 'A live key needs its server addresses listed before it can pay out.'],
         'ip_not_allowed' => [403, 'This live key pays out only from its listed addresses. The response says which IP we saw.'],
-        'business_not_verified' => [403, 'Live money needs a verified business. Use a sk_test_ key meanwhile.'],
+        'business_not_verified' => [403, 'Live money needs a verified business (yours, and a connected business wallet\'s own). Use a sk_test_ key meanwhile.'],
         'not_connected' => [403, 'The Sharet-Account you sent hasn\'t connected to your business, or has disconnected.'],
         'not_allowed_by_account' => [403, 'The connected person didn\'t allow this (e.g. you asked to pay out, they allowed only collect).'],
         'not_an_approver' => [403, 'Batches must be approved by a different person from the same business.'],
@@ -161,6 +161,7 @@ curl https://sharet.africa/api/v1/accounts/me \
   <li>Act for them by adding <code>Sharet-Account: SH-…</code> to your calls, only within what they approved; their own limits apply. Sharet ↔ Sharet is free; sending outside Sharet is charged.</li>
   <li>List them with <code>GET /connect/accounts</code>; either side can disconnect at any time (<code>POST /connect/accounts/{id}/disconnect</code>, or Account › Connected apps).</li>
 </ol>
+<p><b>Business wallets.</b> An owner of a business on Sharet can choose the business on the same link instead of their own account; then send the business's Sharet ID in <code>Sharet-Account</code>. A link with <code>payout</code> needs a second owner or checker of the business: until they approve on the same page its status is <code>awaiting_approval</code> (<code>approvals.needed</code>, <code>approvals.given</code>), and <code>account.connected</code> fires once it is <code>active</code>. Live calls for a business also need that business to be verified (<code>business_not_verified</code>). <code>account.type</code> is <code>personal</code> or <code>business</code>, with <code>account.business_name</code> for a business. Owners disconnect it in Business settings.</p>
 
 <h2 id="webhooks">Webhooks</h2>
 <p>Register an endpoint with <code>POST /webhooks</code> <code>{"url": "https://…", "events": [...]}</code>; the response includes a <code>whsec_…</code> secret, shown once. Events: <code>payment.paid</code>, <code>payment.failed</code>, <code>payment.refunded</code>, <code>payment_request.paid</code>, <code>payment_request.expired</code>, <code>settlement.completed</code>, <code>settlement.failed</code>, <code>settlement.awaiting_approval</code>, <code>account.connected</code>, <code>account.disconnected</code>.</p>

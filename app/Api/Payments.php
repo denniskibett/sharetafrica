@@ -115,6 +115,7 @@ final class Payments
         if (! $key->company?->verified_at) {
             throw new ApiError(403, 'business_not_verified', 'Your business isn\'t verified yet', 'Live payments need a verified business (registration, KRA PIN, directors, settlement account). Use a sk_test_ key meanwhile.');
         }
+        Connections::assertAccountVerified($user, 'payments');
 
         try {
             if ($in['type'] === 'sharet') {

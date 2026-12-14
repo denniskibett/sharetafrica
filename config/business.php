@@ -10,6 +10,11 @@ return [
     // A first payment to someone new waits this long unless the owner approves the batch
     'new_payee_hours' => (int) env('BUSINESS_NEW_PAYEE_HOURS', 24),
     'max_lines' => 500,
+    // Connecting a platform (Breve, scharge…) to the business wallet (docs/v2/INTEGRATION.md §6). Who may approve the
+    // link for the business, and how many different people a payout connection needs (the first is one of connect_roles,
+    // the others an owner or checker). Collect-only connections need one. Decision pending: confirm both.
+    'connect_roles' => ['owner'],
+    'connect_payout_approvals' => (int) env('BUSINESS_CONNECT_PAYOUT_APPROVALS', 2),
     // A checker added without a limit of their own approves up to this
     'default_checker_limit' => (int) env('BUSINESS_DEFAULT_CHECKER_LIMIT', 50_000_000),   // KES 500,000.00
 

@@ -129,6 +129,36 @@ a Sharet ID and @name. The platform never holds their money.
 3. The platform acts for them with the header `Sharet-Account: SH-…`, only within the approved scopes. The
    landlord can disconnect in the app at any time.
 
+### Connecting a business wallet
+
+A platform like Breve can also act for a **business's own Sharet wallet** (the company account, its own `SH-` ID), so it
+can collect into it and pay suppliers from it. Same link, same API; only the consent differs.
+
+1. The platform sends the same `POST /v1/connect/links` link. Nothing in the request changes.
+2. On `/connect/{token}`, after sign-in, a person who is an **owner** of one or more businesses (team roles in
+   `App\Business\Team`; `config/business.php` `connect_roles`) chooses which account to connect: their personal one or
+   one of those businesses. The scopes are shown in the business's name ("Send money from Mwangi Hardware's wallet").
+   They approve with their own Sharet PIN. Makers, checkers, viewers and people outside the business can't pick it.
+3. **Payout needs two people**, like a payout batch (a maker never approves their own). A link with the `payout` scope
+   for a business stays `awaiting_approval` until a different **owner or checker** opens the same link, signs in and
+   approves with their PIN (`business.connect_payout_approvals`, 2 by default). If nobody else on the team could approve,
+   the owner is told to add a checker in Team first (or ask only to collect). A `collect`-only link is active after the
+   owner's approval. Either approver can decline instead.
+4. Once active, `Sharet-Account: SH-<business>` works for that platform within the approved scopes. Money moves
+   from and to the **business wallet**: fees for outside payouts are charged to it, on its own volume. Live calls also
+   need the **business's own verification** (KYB; otherwise `business_not_verified`) and its business limits, plus the
+   platform key's own rules (`payout` scope, IP allow-list, freeze).
+5. **Disconnect:** owners see the business's connections in **Settings › Business › Connected apps** and disconnect (or
+   cancel one still waiting for approval). The platform gets `account.disconnected`; a platform can still disconnect from
+   its side with `POST /v1/connect/accounts/{id}/disconnect`.
+
+Payload additions (existing fields unchanged): `account.type` (`personal` or `business`), `account.business_name` (null
+for a person), `approvals` (`{needed, given}`), and the status `awaiting_approval` with its `url` and `expires_at` while
+the link waits for the second person. `account.connected` fires only when the connection becomes `active`.
+
+Decisions to confirm: owners only may connect a business (not checkers); payout connections need two people, and a
+checker's approval limit does not cap a connection (it has no amount).
+
 Decision (owner, 7 Nov): connected accounts can **receive and send**. **Sharet ↔ Sharet is free**; sending
 **outside Sharet** (M-PESA, Airtel, T-Kash, banks, SWIFT later) is charged at the normal rates.
 
@@ -247,6 +277,8 @@ the merchant's own Sharet ID → Breve marks the invoice paid on `payment_reques
   or declines; they disconnect any time in Account › **Connected apps**. The platform acts for them with
   `Sharet-Account: SH-…`, only within the approved scopes and their own limits (receive and send: free inside Sharet,
   charged outside). Webhooks `account.connected`, `account.disconnected`.
+  Business wallets can be connected too (§6, "Connecting a business wallet", 14 Dec): an owner picks the business on the
+  consent page, payout links wait for a second owner or checker, owners disconnect in Settings › Business.
 
 - Tariff tables (§7): `tariffs` versions (Table 1 bands per movement: fixed + percent, capped; Table 2 volume tiers;
   excise on the fee), edited in Staff › **Pricing** (admin.system + fresh password; saving adds a version with an
