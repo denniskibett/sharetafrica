@@ -42,15 +42,16 @@ class RegisteredUserController extends Controller
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'phone' => $request->phone,
-            'onboarding_status' => 'waiting_list',
+            'onboarding_status' => ($open = config('onboarding.open')) ? 'invited' : 'waiting_list',
             'status' => true,
         ]);
+        $open && $user->forceFill(['invited_at' => now()])->save();
 
-        // Everyone starts on the waiting list (same as the website forms); an admin invites them,
-        // then they choose their lane in onboarding. The role is never taken from the form.
+        // Sign-up open (config onboarding.open): straight to setup, they choose their lane and verify. Closed: the
+        // waiting list until an admin invites them. The role is never taken from the form; choosing a lane sets it.
         $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('waiting_list', 'web'));
         \App\Models\WaitingListEntry::firstOrCreate(['user_id' => $user->id], [
-            'intent' => 'undecided', 'source' => 'register', 'status' => 'pending',
+            'intent' => 'undecided', 'source' => 'register', 'status' => $open ? 'invited' : 'pending', 'invited_at' => $open ? now() : null,
             'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
         ]);
 
@@ -63,7 +64,7 @@ class RegisteredUserController extends Controller
 
         $codeFirst = \App\Support\EmailCode::enabled();
         $codeFirst ? \App\Support\EmailCode::require($user) : event(new Registered($user));
-        Outbox::later($user->email, SharetMail::waitingList($user));
+        Outbox::later($user->email, $open ? SharetMail::welcome($user) : SharetMail::waitingList($user));
     
         Auth::login($user);
     

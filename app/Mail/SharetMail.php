@@ -189,13 +189,29 @@ class SharetMail extends Mailable
     }
 
     /** Admin invited them off the waiting list; they finish onboarding themselves. */
+    /** Sign-up is open: the account is ready to set up straight away. */
+    public static function welcome(User $user): self
+    {
+        return new self('Welcome to Sharet', [
+            'preheader' => 'Your account is ready. Two short steps and you can send money.',
+            'eyebrow' => 'Welcome',
+            'heading' => 'Welcome to Sharet, '.str($user->name)->before(' ').'.',
+            'lines' => [
+                'Your account is ready. Finish setting it up: choose how you will use Sharet, then verify with your ID and a quick selfie. It takes a few minutes.',
+                'Once you are verified you can send money to M-PESA, banks and other Sharet wallets, and the fee is always on the screen before you pay.',
+            ],
+            'button' => ['label' => 'Finish setting up', 'url' => route('onboarding.welcome')],
+            'after' => ['Questions? Reply to this email and a person on the team will help.'],
+        ]);
+    }
+
     public static function invited(User $user): self
     {
         return new self('You are invited to Sharet', [
             'preheader' => 'Your turn has come. Finish setting up your account.',
             'eyebrow' => 'You are in',
             'heading' => 'It is your turn, '.str($user->name)->before(' ').'.',
-            'lines' => ['You have been invited off the Sharet waiting list. Sign in, choose how you will use Sharet, and finish setting up your account. It takes a few minutes.'],
+            'lines' => ['Sharet is now open: you are off the waiting list. Sign in, choose how you will use Sharet, and verify with your ID and a quick selfie. It takes a few minutes.'],
             'button' => ['label' => 'Finish setting up', 'url' => route('onboarding.welcome')],
             'after' => ['Signed up through a form without choosing a password? Use "Forgot password" on the sign-in page to set one.', 'Questions? Reply to this email and a person on the team will help.'],
         ]);
@@ -240,6 +256,7 @@ class SharetMail extends Mailable
                 'audience' => 'merchant', 'business' => 'Nairobi Events Co.', 'brief' => $message['brief'],
                 'meta' => ['ref' => 'SC-7KQ2XD', 'form' => 'contact', 'form_name' => 'Contact form', 'rows' => ['You are' => 'Merchant', 'Country' => 'Kenya']],
             ]), fn ($e) => $e->setRelation('user', $user)->created_at = now()))],
+            'welcome' => ['Sign-up: welcome (sign-up open)', self::welcome($user)],
             'waiting-list' => ['Sign-up: welcome and waiting list', self::waitingList($user)],
             'trade-received' => ['Trade application received', self::applicationReceived($user, 'trade')],
             'developer-received' => ['Developer request received', self::applicationReceived($user, 'developer')],
