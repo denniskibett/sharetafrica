@@ -8,6 +8,8 @@ return [
 
     // Sign-up email code (App\Support\EmailCode). Keep false until `php artisan sharet:mail-test` reaches the inbox.
     'email_code_on_signup' => (bool) env('EMAIL_CODE_ON_SIGNUP', false),
+    // Staff pages need two-step sign-in (App\Support\TwoFactor): authenticator app, else a code by email (SMS without an email)
+    'staff_two_factor' => (bool) env('STAFF_TWO_FACTOR', true),
 
     // Where the two kill switches are kept (tests point this at a temp file)
     'lockdown_file' => env('LOCKDOWN_FILE'),
