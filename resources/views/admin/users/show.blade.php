@@ -12,6 +12,17 @@
 
   @include('admin.users.partials.summary')
 
+  @if (\App\Support\KycRules::isStaff($user) && auth()->user()->hasRole('super_admin'))
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm dark:border-gray-800 dark:bg-white/[0.03]">
+      <p class="text-gray-700 dark:text-gray-300">Two-step sign-in: <strong>{{ \App\Support\TwoFactor::enabled($user) ? 'on' : 'not set up yet' }}</strong>@if (session('status')) · {{ session('status') }}@endif</p>
+      @if (\App\Support\TwoFactor::enabled($user) && ! $user->is(auth()->user()))
+        <form method="POST" action="{{ route('users.two-factor.reset', $user) }}" onsubmit="return confirm('Reset {{ e($user->name) }}\'s two-step sign-in? They set it up again at their next staff sign-in.')">
+          @csrf<x-ui.button type="submit" variant="secondary" icon="arrow-path">Reset (lost phone)</x-ui.button>
+        </form>
+      @endif
+    </div>
+  @endif
+
   <x-ui.stats :cols="4" class="mb-6">
     <x-ui.stat label="Account level" value="d.level.label" format="raw" icon="shield-check" tone="lime" />
     <x-ui.stat label="Wallet balance" value="d.stats.balance" format="money" icon="wallet" tone="emerald" />

@@ -79,6 +79,7 @@ class User extends Authenticatable implements Wallet, Customer
         'password',
         'remember_token',
         'kyc', // encrypted verification details; read through ProfileController only
+        'two_factor_secret', 'two_factor_recovery_codes',
         'transaction_pin',
     ];
 
@@ -95,6 +96,7 @@ class User extends Authenticatable implements Wallet, Customer
         'is_business_wallet' => 'boolean',
         'kyc_submitted_at' => 'datetime',
         'kyc_reminders' => 'array',
+        'two_factor_confirmed_at' => 'datetime',
         'frozen_at' => 'datetime',
         'unfreeze_requested_at' => 'datetime',
         'pin_locked_until' => 'datetime',

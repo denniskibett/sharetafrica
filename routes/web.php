@@ -159,6 +159,16 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/business/logo', [CompanySettingsController::class, 'logo'])->name('settings.company.logo');
     Route::post('/settings/business/documents/{type}', [CompanySettingsController::class, 'uploadDocument'])->middleware('throttle:30,1')->name('settings.company.document.upload');
     Route::get('/settings/business/documents/{type}', [CompanySettingsController::class, 'document'])->name('settings.company.document');
+    // Staff two-step sign-in (App\Support\TwoFactor)
+    Route::controller(\App\Http\Controllers\Auth\TwoFactorController::class)->prefix('two-factor')->name('two-factor.')->group(function () {
+        Route::get('/setup', 'setup')->name('setup');
+        Route::post('/setup', 'confirm')->middleware('throttle:10,1')->name('confirm');
+        Route::get('/', 'challenge')->name('challenge');
+        Route::post('/', 'verify')->middleware('throttle:10,1')->name('verify');
+        Route::post('/send', 'send')->middleware('throttle:3,10')->name('send');
+    });
+    Route::post('/users/{user}/two-factor/reset', [\App\Http\Controllers\Auth\TwoFactorController::class, 'reset'])->middleware('role:super_admin')->name('users.two-factor.reset');
+
     // Business › Sandbox: play money through the real payment engine, in its own database (App\Sandbox\Sandbox)
     Route::controller(\App\Http\Controllers\Business\SandboxController::class)->prefix('business/sandbox')->name('business.sandbox')->group(function () {
         Route::get('/', 'index');
