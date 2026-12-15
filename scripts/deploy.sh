@@ -70,7 +70,8 @@ npm ci --silent && npm run build >/dev/null
 echo "  commit $(git rev-parse --short HEAD), assets built"
 
 say "2. Back up the live site and database to $BACKUP"
-run "mkdir -p $BACKUP && cd $LIVE && \
+# Backups hold customer data and secrets: only root may read them (other sites share this server)
+run "umask 077 && mkdir -p $BACKUP && chmod 700 $SITE/backups $BACKUP && cd $LIVE && \
   set -a && . ./.env && set +a && \
   mysqldump -h\"\$DB_HOST\" -u\"\$DB_USERNAME\" -p\"\$DB_PASSWORD\" --single-transaction --routines \"\$DB_DATABASE\" | gzip > $BACKUP/\$DB_DATABASE.sql.gz && \
   { tar --exclude=./node_modules --warning=no-file-changed -czf $BACKUP/public_html.tar.gz -C $LIVE . || [ \$? -eq 1 ]; } && \
@@ -91,7 +92,7 @@ say "4. Prepare the release (env, uploads, packages, migrations)"
 # code is copied into public_html in step 5, so caching happens there afterwards.
 run "set -e
   cd $RELEASE
-  cp -a $LIVE/.env .env
+  cp -a $LIVE/.env .env && chmod 640 .env
   sed -i 's/^APP_DEBUG=.*/APP_DEBUG=false/' .env
   rsync -a $LIVE/storage/ storage/
   rsync -a --ignore-existing --exclude build --exclude storage $LIVE/public/ public/
@@ -105,6 +106,7 @@ run "set -e
 say "5. Copy the new release into public_html in place (snapshot kept for rollback)"
 # public_html is never renamed, so open shells and the web server keep the same folder.
 run "set -e
+  mkdir -p $SITE/releases && chmod 700 $SITE/releases
   cp -al $LIVE $SITE/releases/previous-$STAMP
   cd $LIVE
   sudo -u $OWNER $PHP artisan down --retry=5 >/dev/null || true
