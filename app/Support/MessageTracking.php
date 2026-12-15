@@ -91,8 +91,15 @@ final class MessageTracking
                 try {
                     $res = Http::timeout(10)->acceptJson()->withToken($key)->get($url.'/sms/status/'.$log->provider_id);
                     $status = strtolower((string) ($res->json('data.status') ?? $res->json('status')));
+                    // KenyaSMS answers "completed" with counts (delivered / failed), not "delivered" (fixed 15 Dec: none was ever marked delivered)
+                    if (in_array($status, ['completed', 'sent', 'done'], true)) {
+                        $status = (int) $res->json('data.delivered') > 0 ? 'delivered' : ((int) $res->json('data.failed') > 0 ? 'failed' : 'accepted');
+                    }
                     $at = $res->json('data.delivered_at') ?? $res->json('data.updated_at');
                     $update = ['checks' => $log->checks + 1, 'last_checked_at' => now()];
+                    if ($res->json('data.cost') !== null) {   // what KenyaSMS charged, in cents: booked as an expense (SmsCost)
+                        $update['meta'] = array_merge($log->meta ?? [], ['cost_cents' => (int) $res->json('data.cost'), 'parts' => (int) ($res->json('data.parts') ?: ($log->meta['parts'] ?? 1))]);
+                    }
                     if ($status === 'delivered') {
                         $update += ['status' => 'delivered', 'delivered_at' => $at ? \Carbon\Carbon::parse($at) : now()];
                     } elseif (in_array($status, ['failed', 'expired', 'cancelled'], true)) {
@@ -100,6 +107,7 @@ final class MessageTracking
                     }
                     $log->forceFill($update)->save();
                     isset($update['status']) && $changed++;
+                    in_array($log->status, self::FINAL, true) && SmsCost::book($log);
                 } catch (\Throwable $e) {
                     report($e);
                 }
