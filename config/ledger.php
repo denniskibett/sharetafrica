@@ -24,6 +24,8 @@ return [
         '1140' => ['name' => 'PSP settlement · Gladys', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
         '1160' => ['name' => 'Cloud9 · MAIN KES wallet (collections and payouts)', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => true],
         '1150' => ['name' => 'M-PESA money in transit', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
+        // Prepaid SMS credit at KenyaSMS: each SMS's cost (from KenyaSMS) moves from here to 5140. Buying credit adds to it.
+        '1170' => ['name' => 'KenyaSMS prepaid SMS credit', 'type' => 'asset', 'book' => 'gl', 'allow_negative' => true],
         '1210' => ['name' => 'I&M customer trust account', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
         '1220' => ['name' => 'I&M Sharet operating account', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
         '1250' => ['name' => 'Bank money in transit', 'type' => 'asset', 'book' => 'rail', 'allow_negative' => false],
@@ -46,6 +48,7 @@ return [
         '5110' => ['name' => 'Bank charges', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5120' => ['name' => 'Card charges', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5130' => ['name' => 'PSP charges', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
+        '5140' => ['name' => 'SMS messages (KenyaSMS)', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5200' => ['name' => 'Referral cashback (marketing)', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
         '5900' => ['name' => 'Fraud and write-off losses', 'type' => 'expense', 'book' => 'gl', 'allow_negative' => true],
     ],

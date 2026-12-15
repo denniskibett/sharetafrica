@@ -46,6 +46,7 @@ class RevenueController extends Controller
             'ledger' => [
                 ['4100 Sharet fees and markup', $ledger->account('4100')->fresh()->natural()],
                 ['5130 Partner charges Sharet paid', $ledger->account('5130')->fresh()->natural()],
+                ['5140 SMS messages (KenyaSMS)', $ledger->account('5140')->fresh()->natural()],
                 ['2300 Excise duty owed (KRA)', $ledger->account('2300')->fresh()->natural()],
                 ['4900 Rounding', $ledger->account('4900')->fresh()->natural()],
                 ['4800 Test payments kept', $ledger->account('4800')->fresh()->natural()],
