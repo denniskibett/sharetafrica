@@ -173,12 +173,27 @@ export function profile(url) {
             if (source instanceof File) {
                 const q = await checkPhoto(source, check).catch((e) => ({ ok: false, reason: e.message }));
                 if (!q.ok) { this.docError = { ...this.docError, [type]: q.reason }; return false; }
-                const f = new FormData(); f.append('file', source); source = f;
+                // Phone cameras make 3-12 MB photos: send a sharp 2400 px JPEG instead (fast on mobile data, under any upload limit)
+                const small = await shrinkPhoto(source).catch(() => null);
+                const f = new FormData(); small ? f.append('file', small, `${type}.jpg`) : f.append('file', source); source = f;
             } else { source = { image: source }; }
             try { await window.sharet.send('POST', `/profile/documents/${type}`, source); await this.load(); return true; }
             catch (e) { this.docError = { ...this.docError, [type]: Object.values(e.errors || {})[0]?.[0] || e.body?.message || 'Upload failed. Try again.' }; return false; }
         },
     };
+}
+
+/** A photo larger than 2400 px or 1.5 MB comes back as a 2400 px JPEG at quality 0.9 (an ID stays sharp enough to read every line); a small one is sent as it is. */
+export async function shrinkPhoto(file, maxSide = 2400, quality = 0.9) {
+    const img = await new Promise((resolve, reject) => {
+        const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = URL.createObjectURL(file);
+    });
+    const w = img.naturalWidth, h = img.naturalHeight, scale = Math.min(1, maxSide / Math.max(w, h));
+    if (scale === 1 && file.size <= 1_500_000) return file;
+    const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    return await new Promise((resolve) => c.toBlob((b) => resolve(b || file), 'image/jpeg', quality));
 }
 
 /**

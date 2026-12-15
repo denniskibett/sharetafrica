@@ -152,8 +152,12 @@ class ProfileController extends Controller
         abort_unless(isset(Kyc::DOCUMENTS[$type]), 404);
         $kind = Kyc::DOCUMENTS[$type][2];
 
+        if ($request->files->has('file') && ! $request->file('file')?->isValid()) {   // too big for the server, or cut off on the way
+            return response()->json(['message' => 'That photo did not arrive in full. Try again on a steadier connection, or retake it.',
+                'errors' => ['file' => ['That photo did not arrive in full. Try again.']]], 422);
+        }
         if ($request->hasFile('file')) {
-            $request->validate(['file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240',
+            $request->validate(['file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480',
                 $kind === 'signature' ? 'dimensions:min_width=300,min_height=100' : 'dimensions:min_width=800,min_height=600']],
                 ['file.dimensions' => $kind === 'signature' ? 'That signature image is too small.' : 'That photo is too small to read. Use the camera at full resolution (at least 800 × 600).']);
             Kyc::storeDocument($request->user(), $type, $request->file('file'));
