@@ -135,29 +135,37 @@ A platform like Breve can also act for a **business's own Sharet wallet** (the c
 can collect into it and pay suppliers from it. Same link, same API; only the consent differs.
 
 1. The platform sends the same `POST /v1/connect/links` link. Nothing in the request changes.
-2. On `/connect/{token}`, after sign-in, a person who is an **owner** of one or more businesses (team roles in
-   `App\Business\Team`; `config/business.php` `connect_roles`) chooses which account to connect: their personal one or
-   one of those businesses. The scopes are shown in the business's name ("Send money from Mwangi Hardware's wallet").
-   They approve with their own Sharet PIN. Makers, checkers, viewers and people outside the business can't pick it.
+2. On `/connect/{token}`, after sign-in, a person who is an **owner or checker** of one or more businesses
+   (`config/business.php` `connect_roles` = `['owner', 'checker']`) chooses which account to connect: their personal one
+   or one of those businesses. The team roles (`App\Business\Team`) are owner, maker, checker and viewer; there is no
+   separate admin flag, so the business's "admin" is the **checker**, the only role besides the owner that may approve
+   payments. The scopes are shown in the business's name ("Send money from Mwangi Hardware's wallet"). They approve with
+   their own Sharet PIN. Makers, viewers and people outside the business can't pick it.
 3. **Payout needs two people**, like a payout batch (a maker never approves their own). A link with the `payout` scope
    for a business stays `awaiting_approval` until a different **owner or checker** opens the same link, signs in and
-   approves with their PIN (`business.connect_payout_approvals`, 2 by default). If nobody else on the team could approve,
-   the owner is told to add a checker in Team first (or ask only to collect). A `collect`-only link is active after the
-   owner's approval. Either approver can decline instead.
+   approves with their PIN (`business.connect_payout_approvals`, 2 by default). **Small business exception:** if the
+   business has only one person who could approve (an owner or checker; for example a sole owner, alone or with only
+   makers and viewers), that one approval is enough and the payout connection is active at once. The consent page says
+   "You are the only approver on this business". Turn this off with `business.connect_single_approver_when_sole_member`
+   (`BUSINESS_CONNECT_SINGLE_APPROVER_WHEN_SOLE=false`); the person is then told to add a checker in Team first (or ask
+   only to collect). With two or more approvers the full count applies. A `collect`-only link is active after one
+   approval. Either approver can decline instead.
 4. Once active, `Sharet-Account: SH-<business>` works for that platform within the approved scopes. Money moves
    from and to the **business wallet**: fees for outside payouts are charged to it, on its own volume. Live calls also
    need the **business's own verification** (KYB; otherwise `business_not_verified`) and its business limits, plus the
    platform key's own rules (`payout` scope, IP allow-list, freeze).
-5. **Disconnect:** owners see the business's connections in **Settings › Business › Connected apps** and disconnect (or
-   cancel one still waiting for approval). The platform gets `account.disconnected`; a platform can still disconnect from
+5. **Disconnect:** owners and checkers see the business's connections in **Settings › Business › Connected apps** and
+   disconnect (or cancel one still waiting for approval). A checker with no business of their own sees their team's. The platform gets `account.disconnected`; a platform can still disconnect from
    its side with `POST /v1/connect/accounts/{id}/disconnect`.
 
 Payload additions (existing fields unchanged): `account.type` (`personal` or `business`), `account.business_name` (null
 for a person), `approvals` (`{needed, given}`), and the status `awaiting_approval` with its `url` and `expires_at` while
 the link waits for the second person. `account.connected` fires only when the connection becomes `active`.
 
-Decisions to confirm: owners only may connect a business (not checkers); payout connections need two people, and a
-checker's approval limit does not cap a connection (it has no amount).
+Decisions (owner, Dec 2026): the owner and checkers (the business's admins) may connect a business wallet and see and
+disconnect its connections; makers and viewers can't. Payout connections need two people, except when the business has
+only one approver. **No spending cap** on a connection for now: a checker's approval limit does not cap it either (a
+connection has no amount); the business's own limits and verification still apply to each payment.
 
 Decision (owner, 7 Nov): connected accounts can **receive and send**. **Sharet ↔ Sharet is free**; sending
 **outside Sharet** (M-PESA, Airtel, T-Kash, banks, SWIFT later) is charged at the normal rates.

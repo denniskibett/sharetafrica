@@ -8,8 +8,9 @@ use Illuminate\Http\Request;
 
 /**
  * The person's side of connected accounts (docs/v2/INTEGRATION.md §6): the consent page /connect/{token}, and
- * Account › Connected apps where they can disconnect at any time. Owners of a business also choose the business wallet on
- * the consent page, and see and disconnect its connections in Business settings.
+ * Account › Connected apps where they can disconnect at any time. Owners and checkers of a business (config
+ * business.connect_roles) also choose the business wallet on the consent page, and see and disconnect its connections in
+ * Business settings.
  */
 class ConnectConsentController extends Controller
 {
@@ -21,10 +22,13 @@ class ConnectConsentController extends Controller
         if (! $request->user()) {
             session()->put('url.intended', route('connect.show', $token));
         }
-        // Accounts this person may connect: their own, and business wallets they own (Connections::businessesFor)
+        // Accounts this person may connect: their own, and business wallets they are an owner or checker of
+        // (Connections::businessesFor). "sole": they are the business's only approver, so a payout link needs just them.
+        $payout = in_array('payout', (array) $c->scopes, true);
         $businesses = $request->user() ? Connections::businessesFor($request->user())->map(fn ($pair) => [
             'sharet_id' => $pair[0]->sharet_id, 'name' => $pair[0]->name, 'handle' => '@'.\App\Support\Handle::for($pair[0]->walletUser()),
-            'approvals' => $c->status === 'pending' ? Connections::approvalsNeeded($c) : 1,
+            'approvals' => $c->status === 'pending' ? Connections::approvalsNeeded($c, $pair[0]) : 1,
+            'sole' => $payout && Connections::soleApprover($pair[0]),
         ])->all() : [];
 
         return view('connect.show', ['c' => $c, 'platform' => $this->platformName($c), 'businesses' => $businesses,
@@ -66,12 +70,12 @@ class ConnectConsentController extends Controller
         return back()->with('status', 'Disconnected. '.$this->platformName($connection).' can no longer act for your account.');
     }
 
-    /** Business settings › Connected apps: the owners of the business see the platforms connected to its wallet. */
+    /** Business settings › Connected apps: the owners and checkers of the business see the platforms connected to its wallet. */
     public function business(Request $request)
     {
-        $company = $this->ownedCompany($request);
+        $company = $this->managedCompany($request);
 
-        return response()->json(['data' => ApiConnection::where('company_id', $company->id)->whereIn('status', ['active', 'awaiting_approval'])
+        return response()->json(['business' => $company->name, 'data' => ApiConnection::where('company_id', $company->id)->whereIn('status', ['active', 'awaiting_approval'])
             ->where(fn ($q) => $q->where('status', 'active')->orWhere('expires_at', '>', now()))
             ->with('platform.company')->latest('id')->limit(100)->get()->map(fn (ApiConnection $c) => [
                 'id' => $c->id, 'platform' => $this->platformName($c), 'status' => $c->status, 'environment' => $c->environment,
@@ -82,10 +86,10 @@ class ConnectConsentController extends Controller
             ])]);
     }
 
-    /** An owner of the business disconnects a platform from the business wallet. The platform is told (account.disconnected). */
+    /** An owner or checker of the business disconnects a platform from the business wallet. The platform is told (account.disconnected). */
     public function revokeBusiness(Request $request, ApiConnection $connection)
     {
-        $company = $this->ownedCompany($request);
+        $company = $this->managedCompany($request);
         abort_unless($connection->company_id === $company->id, 404);
         if ($connection->status === 'awaiting_approval') {
             $connection->update(['status' => 'declined']);
@@ -97,18 +101,25 @@ class ConnectConsentController extends Controller
         return $request->expectsJson() ? response()->json(['message' => $message]) : back()->with('status', $message);
     }
 
-    /** The person's business (the one on their settings page, else their team's), if they are one of its owners; otherwise 403. */
-    private function ownedCompany(Request $request): \App\Models\Company
+    /**
+     * The business whose connections this person manages: the one on their settings page if they are an owner or checker
+     * there (Connections::connectRoles), else the first team they are an owner or checker of; 404 with no business, 403
+     * if they are on a team only as maker or viewer.
+     */
+    private function managedCompany(Request $request): \App\Models\Company
     {
         $user = $request->user();
-        $companyId = $user->company_id ?: \App\Business\Team::membership($user)?->company_id;
-        $company = $companyId ? \App\Models\Company::find($companyId) : null;
-        abort_unless($company, 404);
-        \App\Business\Team::ensureOwner($company);
-        $m = \App\Models\BusinessMember::where('company_id', $company->id)->where('user_id', $user->id)->first();
-        abort_unless($m && $m->role === 'owner', 403);
+        $own = $user->company_id ? \App\Models\Company::find($user->company_id) : null;
+        $own && \App\Business\Team::ensureOwner($own);
+        $m = $own ? \App\Models\BusinessMember::where('company_id', $own->id)->where('user_id', $user->id)->first() : null;
+        if (! Connections::mayConnect($m)) {
+            $m = $user->is_business_wallet ? null : \App\Models\BusinessMember::where('user_id', $user->id)
+                ->whereIn('role', Connections::connectRoles())->whereHas('company')->orderBy('id')->first();
+        }
+        abort_unless($own || $m || \App\Business\Team::membership($user), 404);
+        abort_unless($m, 403);
 
-        return $company;
+        return \App\Models\Company::findOrFail($m->company_id);
     }
 
     private function platformName(ApiConnection $c): string

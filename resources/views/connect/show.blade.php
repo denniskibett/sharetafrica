@@ -1,6 +1,7 @@
 {{-- Consent for a connected account (docs/v2/INTEGRATION.md §6): who is asking, exactly what they may do, approve with
-     the Sharet PIN or decline. An owner of a business can choose the business wallet instead of their own; a payout
-     connection for a business then waits for a second owner or checker, who approves on this same page. Icons only. --}}
+     the Sharet PIN or decline. An owner or checker of a business can choose the business wallet instead of their own; a
+     payout connection for a business then waits for a second owner or checker, who approves on this same page, unless the
+     person is the business's only approver (config business.connect_single_approver_when_sole_member). Icons only. --}}
 @extends('layouts.auth')
 @php
     $business = $c->company;
@@ -10,8 +11,8 @@
         $c->status === 'awaiting_approval' && $business => 'Connect '.$platform.' to '.$business->name,
         default => 'Connect '.$platform.' to your Sharet account',
     };
-    $choices = collect([['value' => 'personal', 'name' => 'you', 'label' => 'My personal account', 'approvals' => 1]])
-        ->merge(collect($businesses ?? [])->map(fn ($b) => ['value' => $b['sharet_id'], 'name' => $b['name'], 'label' => $b['name'], 'handle' => $b['handle'], 'approvals' => $b['approvals']]));
+    $choices = collect([['value' => 'personal', 'name' => 'you', 'label' => 'My personal account', 'approvals' => 1, 'sole' => false]])
+        ->merge(collect($businesses ?? [])->map(fn ($b) => ['value' => $b['sharet_id'], 'name' => $b['name'], 'label' => $b['name'], 'handle' => $b['handle'], 'approvals' => $b['approvals'], 'sole' => $b['sole'] ?? false]));
 @endphp
 @section('title', 'Connect '.$platform)
 @section('heading', $heading)
@@ -48,12 +49,17 @@
                   <span class="block font-semibold">{{ $choice['label'] }}</span>
                   <span class="block text-xs text-app-muted">
                     @if ($choice['value'] === 'personal'){{ '@'.\App\Support\Handle::for(auth()->user()) }} · {{ auth()->user()->sharet_id }}@else Business · {{ $choice['handle'] }} · {{ $choice['value'] }}@endif
-                    @if ($choice['approvals'] > 1) · needs {{ $choice['approvals'] }} people: you and an owner or checker @endif
+                    @if ($choice['approvals'] > 1) · needs {{ $choice['approvals'] }} people: you and an owner or checker @elseif ($choice['sole']) · You are the only approver on this business @endif
                   </span>
                 </span>
               </label>
             @endforeach
           </fieldset>
+          @if ($choices->contains('sole', true))
+            <p x-show="choices[acct]?.sole" x-cloak class="rounded-2xl bg-app-tile p-4 text-[15px]" role="status">
+              You are the only approver on this business, so your approval is enough. Once you add a checker in Team, letting an app send money will need two people.
+            </p>
+          @endif
         @endif
       @endauth
 
@@ -81,10 +87,10 @@
         @endif
         <li class="flex gap-3"><svg class="mt-0.5 shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
           @if ($who)
-            <span>An owner of {{ $who }} can disconnect at any time in Business settings. The business's verification and limits still apply.</span>
+            <span>An owner or checker of {{ $who }} can disconnect at any time in Business settings. The business's verification and limits still apply.</span>
           @else
             <span x-show="acct === 'personal'">You can disconnect at any time in Account › Connected apps. Your limits and our checks still apply.</span>
-            <span x-show="acct !== 'personal'" x-cloak>An owner can disconnect at any time in Business settings. The business's verification and limits still apply.</span>
+            <span x-show="acct !== 'personal'" x-cloak>An owner or checker can disconnect at any time in Business settings. The business's verification and limits still apply.</span>
           @endif
         </li>
       </ul>

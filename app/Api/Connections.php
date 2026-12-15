@@ -20,9 +20,11 @@ use Illuminate\Validation\ValidationException;
  *  1. The platform asks for a link: POST /api/v1/connect/links ("connect" scope) with the scopes it wants.
  *  2. The person opens /connect/{token}, signs in, reads what the platform may do, and approves with their PIN.
  *  3. The platform acts for them with "Sharet-Account: SH-…", only within the approved scopes; their own limits apply.
- *  4. Either side can disconnect at any time (the person in Account › Connected apps; a business's owner in Business settings).
- * A business wallet can be connected too: an owner chooses the business on the consent page; a payout connection then
- * needs a second owner or checker (config business.connect_payout_approvals) before it is active, like a payout batch.
+ *  4. Either side can disconnect at any time (the person in Account › Connected apps; a business's owner or checker in
+ *     Business settings).
+ * A business wallet can be connected too: an owner or checker (config business.connect_roles) chooses the business on the
+ * consent page; a payout connection then needs a second owner or checker (business.connect_payout_approvals) before it is
+ * active, like a payout batch, unless that person is the business's only approver (approvalsNeeded()). No spending cap.
  * Owner's rule (7 Nov): connected accounts receive and send; free inside Sharet, charged outside.
  */
 final class Connections
@@ -80,7 +82,7 @@ final class Connections
             throw ValidationException::withMessages(['connect' => 'You can\'t connect this account to itself.']);
         }
 
-        $needed = $company ? self::approvalsNeeded($c) : 1;
+        $needed = $company ? self::approvalsNeeded($c, $company) : 1;
         if ($company && $needed > 1 && self::otherApprovers($company, $user) < $needed - 1) {
             throw ValidationException::withMessages(['account' => 'Letting an app send money from '.$company->name.' needs '.$needed.' people: you and an owner or checker. Add one in Team first, or ask only to collect.']);
         }
@@ -115,7 +117,7 @@ final class Connections
 
     /**
      * Businesses this person may connect: [Company, BusinessMember] pairs where their team role is one of
-     * config business.connect_roles (owner by default). The person who registered a business is its owner.
+     * config business.connect_roles (owner and checker). The person who registered a business is its owner.
      *
      * @return \Illuminate\Support\Collection<int, array{0: Company, 1: BusinessMember}>
      */
@@ -128,16 +130,47 @@ final class Connections
             Team::ensureOwner($own);
         }
 
-        return BusinessMember::where('user_id', $user->id)->whereIn('role', (array) config('business.connect_roles', ['owner']))
+        return BusinessMember::where('user_id', $user->id)->whereIn('role', self::connectRoles())
             ->with('company')->orderBy('id')->get()
             ->filter(fn (BusinessMember $m) => $m->company !== null)
             ->map(fn (BusinessMember $m) => [$m->company, $m])->values();
     }
 
-    /** Approvals a business link needs: payout scope = business.connect_payout_approvals (two people by default); collect only = one. */
-    public static function approvalsNeeded(ApiConnection $c): int
+    /** Team roles that may connect a business wallet and see or disconnect its connections (config business.connect_roles). */
+    public static function connectRoles(): array
     {
-        return in_array('payout', (array) $c->scopes, true) ? max(1, (int) config('business.connect_payout_approvals', 2)) : 1;
+        return (array) config('business.connect_roles', ['owner', 'checker']);
+    }
+
+    /** May this team member connect the business, and manage its connections in Business settings? */
+    public static function mayConnect(?BusinessMember $m): bool
+    {
+        return $m !== null && in_array($m->role, self::connectRoles(), true);
+    }
+
+    /**
+     * Approvals a link for this business needs:
+     *  - collect only: one;
+     *  - payout: business.connect_payout_approvals different people (two by default), each an owner or checker;
+     *  - payout, but the business has only one person who could approve (a sole owner, no checker) and
+     *    business.connect_single_approver_when_sole_member is on: one. Makers and viewers don't count.
+     */
+    public static function approvalsNeeded(ApiConnection $c, ?Company $company = null): int
+    {
+        if (! in_array('payout', (array) $c->scopes, true)) {
+            return 1;
+        }
+        if ($company && self::soleApprover($company)) {
+            return 1;
+        }
+
+        return max(1, (int) config('business.connect_payout_approvals', 2));
+    }
+
+    /** Is one person the business's whole approving team, and does config let them approve a payout connection alone? */
+    public static function soleApprover(Company $company): bool
+    {
+        return (bool) config('business.connect_single_approver_when_sole_member', true) && self::approvers($company) <= 1;
     }
 
     /** May this person give the next approval on a business link waiting for one? Owner or checker, not already approved. */
@@ -276,8 +309,8 @@ final class Connections
         if (! $match) {
             $member = $id ? BusinessMember::where('user_id', $user->id)->whereHas('company', fn ($q) => $q->where('sharet_id', $id))->exists() : false;
             throw ValidationException::withMessages(['account' => $member
-                ? 'Only an owner of the business can connect it. Ask the owner, or connect your personal account.'
-                : 'You can connect only your own account or a business you own on Sharet.']);
+                ? 'Only an owner or checker of the business can connect it. Ask one of them, or connect your personal account.'
+                : 'You can connect only your own account or a business you are an owner or checker of on Sharet.']);
         }
 
         return $match;
@@ -286,7 +319,15 @@ final class Connections
     /** People who could give the remaining approvals for a business: owners and checkers other than this person. */
     private static function otherApprovers(Company $company, User $user): int
     {
-        return BusinessMember::where('company_id', $company->id)->where('user_id', '!=', $user->id)->whereIn('role', ['owner', 'checker'])->count();
+        return BusinessMember::where('company_id', $company->id)->where('user_id', '!=', $user->id)->whereIn('role', Team::APPROVERS)->count();
+    }
+
+    /** Everyone on the business's team who could approve: owners and checkers. */
+    private static function approvers(Company $company): int
+    {
+        Team::ensureOwner($company);
+
+        return BusinessMember::where('company_id', $company->id)->whereIn('role', Team::APPROVERS)->count();
     }
 
     private static function approval(User $user, ?BusinessMember $m): array

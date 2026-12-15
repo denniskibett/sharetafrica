@@ -14,8 +14,9 @@ use Tests\Feature\Business\BusinessTestHelpers;
 use Tests\TestCase;
 
 /**
- * Connecting a business wallet (docs/v2/INTEGRATION.md §6): an owner chooses the business on the consent page; a payout
- * connection waits for a second owner or checker; the platform then acts for the business with its Sharet ID.
+ * Connecting a business wallet (docs/v2/INTEGRATION.md §6): an owner or checker chooses the business on the consent page;
+ * a payout connection waits for a second owner or checker, unless the business has only one approver; the platform then
+ * acts for the business with its Sharet ID.
  */
 class BusinessWalletConnectTest extends TestCase
 {
@@ -166,16 +167,86 @@ class BusinessWalletConnectTest extends TestCase
             ->assertForbidden()->assertJsonPath('type', 'https://sharet.africa/docs/errors#not_allowed_by_account');
     }
 
-    public function test_a_sole_owner_cannot_give_payout_rights_alone(): void
+    public function test_a_sole_owner_gets_a_payout_connection_with_one_approval(): void
     {
+        [, $h] = $this->platform();
+        $peter = $this->person('Peter Kamau', '0', 'standard');
+        $c = $this->business($peter, 'Mwangi Hardware');
+        $this->member($c, $this->person('Mary Maker', '0', 'standard'), 'maker');   // makers and viewers can't approve: Peter is still the only approver
+        [$link, $token] = $this->link($h);
+
+        $this->actingAs($peter)->get("/connect/$token")->assertOk()->assertSee('Mwangi Hardware')
+            ->assertSee('You are the only approver on this business')->assertDontSee('needs 2 people');
+        $this->actingAs($peter)->post("/connect/$token/approve", ['pin' => '4826', 'account' => $c->sharet_id])->assertSessionHasNoErrors();
+
+        $con = ApiConnection::where('public_id', $link['id'])->first();
+        $this->assertSame('active', $con->status, 'a small business with one approver is not blocked');
+        $this->assertSame(1, $con->approvals_needed);
+        $this->assertSame($c->walletUser()->id, $con->account_user_id);
+        $this->getJson('/api/v1/connect/accounts', $h)->assertJsonPath('data.0.approvals.needed', 1)->assertJsonPath('data.0.approvals.given', 1);
+        $this->getJson('/api/v1/accounts/me', $h + ['Sharet-Account' => $c->sharet_id])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => ($r['type'] ?? null) === 'account.connected' && $r['data']['account']['sharet_id'] === $c->sharet_id);
+    }
+
+    public function test_the_sole_approver_rule_can_be_turned_off(): void
+    {
+        config(['business.connect_single_approver_when_sole_member' => false]);
         [, $h] = $this->platform();
         $peter = $this->person('Peter Kamau', '0', 'standard');
         $c = $this->business($peter, 'Mwangi Hardware');
         [$link, $token] = $this->link($h);
 
+        $this->actingAs($peter)->get("/connect/$token")->assertOk()->assertDontSee('You are the only approver')->assertSee('needs 2 people');
         $this->actingAs($peter)->from("/connect/$token")->post("/connect/$token/approve", ['pin' => '4826', 'account' => $c->sharet_id])
             ->assertSessionHasErrors('account');
         $this->assertSame('pending', ApiConnection::where('public_id', $link['id'])->value('status'));
+    }
+
+    public function test_a_two_approver_business_still_needs_two_for_payout(): void
+    {
+        [, $h] = $this->platform();
+        [$c, $peter, $grace] = $this->hardware();   // owner + checker
+        [$link, $token] = $this->link($h, ['payout']);
+
+        $this->actingAs($peter)->get("/connect/$token")->assertOk()->assertSee('needs 2 people')->assertDontSee('You are the only approver');
+        $this->actingAs($peter)->post("/connect/$token/approve", ['pin' => '4826', 'account' => $c->sharet_id])->assertSessionHasNoErrors();
+        $con = ApiConnection::where('public_id', $link['id'])->first();
+        $this->assertSame('awaiting_approval', $con->status);
+        $this->assertSame(2, $con->approvals_needed);
+        $this->getJson('/api/v1/accounts/me', $h + ['Sharet-Account' => $c->sharet_id])->assertForbidden();
+
+        $this->actingAs($grace)->post("/connect/$token/approve", ['pin' => '4826'])->assertSessionHasNoErrors();
+        $this->assertSame('active', $con->fresh()->status);
+    }
+
+    public function test_a_checker_connects_the_business_and_revokes_it_in_business_settings(): void
+    {
+        [, $h] = $this->platform();
+        [$c, $peter, $grace] = $this->hardware();
+        $this->assertNull($grace->fresh()->company_id, 'Grace is on the team only, with no business of her own');
+        [$link, $token] = $this->link($h);
+
+        // Grace, the checker (the business's admin), chooses the business; the payout link then waits for the owner
+        $this->actingAs($grace)->get("/connect/$token")->assertOk()->assertSee('Which account should Breve act for?')
+            ->assertSee('Mwangi Hardware')->assertSee('needs 2 people');
+        $this->actingAs($grace)->post("/connect/$token/approve", ['pin' => '4826', 'account' => $c->sharet_id])->assertSessionHasNoErrors();
+        $con = ApiConnection::where('public_id', $link['id'])->first();
+        $this->assertSame('awaiting_approval', $con->status);
+        $this->assertSame('checker', $con->approvals[0]['role']);
+        $this->actingAs($peter)->post("/connect/$token/approve", ['pin' => '4826'])->assertSessionHasNoErrors();
+        $this->assertSame('active', $con->fresh()->status);
+
+        $this->actingAs($grace)->getJson('/settings/business/connections')->assertOk()->assertJsonPath('business', 'Mwangi Hardware')
+            ->assertJsonPath('data.0.platform', 'Breve')->assertJsonPath('data.0.status', 'active');
+        $this->actingAs($grace)->postJson("/settings/business/connections/{$con->id}/disconnect")->assertOk();
+        $this->assertSame('revoked', $con->fresh()->status);
+        $this->getJson('/api/v1/accounts/me', $h + ['Sharet-Account' => $c->sharet_id])->assertForbidden();
+        Http::assertSent(fn (HttpRequest $r) => ($r['type'] ?? null) === 'account.disconnected' && $r['data']['account']['sharet_id'] === $c->sharet_id);
+
+        // A collect-only link from the checker is active on her approval alone
+        [$link2, $token2] = $this->link($h, ['collect']);
+        $this->actingAs($grace)->post("/connect/$token2/approve", ['pin' => '4826', 'account' => $c->sharet_id])->assertSessionHasNoErrors();
+        $this->assertSame('active', ApiConnection::where('public_id', $link2['id'])->value('status'));
     }
 
     public function test_a_non_member_cannot_connect_a_business(): void
@@ -192,18 +263,21 @@ class BusinessWalletConnectTest extends TestCase
         $this->getJson('/api/v1/accounts/me', $h + ['Sharet-Account' => $c->sharet_id])->assertForbidden();
     }
 
-    public function test_a_member_without_the_right_role_cannot_connect(): void
+    public function test_a_maker_or_viewer_cannot_connect(): void
     {
         [, $h] = $this->platform();
-        [$c, $peter, $grace] = $this->hardware();
+        [$c, $peter] = $this->hardware();
         $maker = $this->person('Mary Maker', '0', 'standard');
         $this->member($c, $maker, 'maker');
+        $viewer = $this->person('Victor Viewer', '0', 'standard');
+        $this->member($c, $viewer, 'viewer');
         [$link, $token] = $this->link($h);
 
-        foreach ([$maker, $grace] as $who) {
+        foreach ([$maker, $viewer] as $who) {
             $this->actingAs($who)->get("/connect/$token")->assertOk()->assertDontSee('Which account should');
             $this->actingAs($who)->from("/connect/$token")->post("/connect/$token/approve", ['pin' => '4826', 'account' => $c->sharet_id])
-                ->assertSessionHasErrors(['account' => 'Only an owner of the business can connect it. Ask the owner, or connect your personal account.']);
+                ->assertSessionHasErrors(['account' => 'Only an owner or checker of the business can connect it. Ask one of them, or connect your personal account.']);
+            $this->actingAs($who)->getJson('/settings/business/connections')->assertForbidden();
         }
         $this->assertSame('pending', ApiConnection::where('public_id', $link['id'])->value('status'));
 
@@ -222,8 +296,11 @@ class BusinessWalletConnectTest extends TestCase
         $this->actingAs($peter)->getJson('/settings/business/connections')->assertOk()
             ->assertJsonPath('data.0.platform', 'Breve')->assertJsonPath('data.0.status', 'active')
             ->assertJsonPath('data.0.scopes', 'collect payments for the business and send money from the business wallet');
-        $this->actingAs($grace)->getJson('/settings/business/connections')->assertForbidden();
-        $this->actingAs($grace)->postJson("/settings/business/connections/{$con->id}/disconnect")->assertForbidden();
+        $maker = $this->person('Mary Maker', '0', 'standard');
+        $this->member($c, $maker, 'maker');
+        $this->actingAs($maker)->getJson('/settings/business/connections')->assertForbidden();
+        $this->actingAs($maker)->postJson("/settings/business/connections/{$con->id}/disconnect")->assertForbidden();
+        $this->assertSame('active', $con->fresh()->status);
 
         $otherOwner = $this->person('Wanjiku Njeri', '0', 'standard');
         $this->business($otherOwner, 'Njeri Supplies');

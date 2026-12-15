@@ -10,11 +10,17 @@ return [
     // A first payment to someone new waits this long unless the owner approves the batch
     'new_payee_hours' => (int) env('BUSINESS_NEW_PAYEE_HOURS', 24),
     'max_lines' => 500,
-    // Connecting a platform (Breve, scharge…) to the business wallet (docs/v2/INTEGRATION.md §6). Who may approve the
-    // link for the business, and how many different people a payout connection needs (the first is one of connect_roles,
-    // the others an owner or checker). Collect-only connections need one. Decision pending: confirm both.
-    'connect_roles' => ['owner'],
+    // Connecting a platform (Breve, scharge…) to the business wallet (docs/v2/INTEGRATION.md §6). Owner's decision (Dec 2026):
+    //  - connect_roles: who may connect the business wallet, and see and disconnect its connections in Business settings:
+    //    the owner and the business's admins. Sharet's team roles are owner, maker, checker, viewer (App\Business\Team);
+    //    there is no admin flag, so "admin" is the checker, the only role besides the owner that may approve payments.
+    //  - connect_payout_approvals: how many different people (owner or checker) a payout connection needs; collect-only needs one.
+    //  - connect_single_approver_when_sole_member: a business with only one person who could approve (e.g. a sole owner,
+    //    with no checker) gets a payout connection on that one approval. Two or more approvers: the full count applies.
+    //  - No spending cap on a connection for now (a checker's approval limit does not cap it either).
+    'connect_roles' => ['owner', 'checker'],
     'connect_payout_approvals' => (int) env('BUSINESS_CONNECT_PAYOUT_APPROVALS', 2),
+    'connect_single_approver_when_sole_member' => (bool) env('BUSINESS_CONNECT_SINGLE_APPROVER_WHEN_SOLE', true),
     // A checker added without a limit of their own approves up to this
     'default_checker_limit' => (int) env('BUSINESS_DEFAULT_CHECKER_LIMIT', 50_000_000),   // KES 500,000.00
 

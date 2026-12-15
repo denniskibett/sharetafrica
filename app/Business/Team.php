@@ -24,10 +24,13 @@ final class Team
 {
     public const ROLES = ['owner', 'maker', 'checker', 'viewer'];
 
+    /** Roles that may approve payments (and a business's connected apps): CAN['approve']. */
+    public const APPROVERS = ['owner', 'checker'];
+
     private const CAN = [
         'view' => ['owner', 'maker', 'checker', 'viewer'],
         'prepare' => ['owner', 'maker'],
-        'approve' => ['owner', 'checker'],
+        'approve' => self::APPROVERS,
         'team' => ['owner'],
         'trade' => ['owner', 'maker'],
     ];
