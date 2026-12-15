@@ -106,7 +106,7 @@ run "set -e
 say "5. Copy the new release into public_html in place (snapshot kept for rollback)"
 # public_html is never renamed, so open shells and the web server keep the same folder.
 run "set -e
-  mkdir -p $SITE/releases && chmod 700 $SITE/releases
+  mkdir -p $SITE/releases && chown $OWNER:$OWNER $SITE/releases && chmod 750 $SITE/releases
   cp -al $LIVE $SITE/releases/previous-$STAMP
   cd $LIVE
   sudo -u $OWNER $PHP artisan down --retry=5 >/dev/null || true
