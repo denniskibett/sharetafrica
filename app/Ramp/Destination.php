@@ -21,7 +21,29 @@ final class Destination
         };
     }
 
-    /** 0712 345 678, +254 712 345 678, 254712345678 → 254712345678 (Safaricom 07xx/01xx). */
+    /**
+     * The mobile network a Kenyan number belongs to, by its prefix (Communications Authority number blocks): 'airtel',
+     * 'telkom', 'equitel' or 'safaricom'; null when it isn't a Kenyan mobile number. A number moved to another network
+     * keeps its old prefix, so this is the network it was issued on (rare in Kenya).
+     */
+    public static function network(string $msisdn): ?string
+    {
+        $d = preg_replace('/\D/', '', $msisdn);
+        $d = preg_replace('/^0(?=[17]\d{8}$)/', '254', $d);
+        if (! preg_match('/^254([17]\d{8})$/', $d, $m)) {
+            return null;
+        }
+        $n = $m[1];
+
+        return match (true) {
+            (bool) preg_match('/^(73\d|75[0-6]|762|78\d|10[0-2])/', $n) => 'airtel',
+            (bool) preg_match('/^77\d/', $n) => 'telkom',
+            (bool) preg_match('/^76[3-6]/', $n) => 'equitel',
+            default => 'safaricom',
+        };
+    }
+
+    /** 0712 345 678, +254 712 345 678, 254712345678 → 254712345678 (any Kenyan 07xx/01xx). */
     public static function phone(string $raw, string $field = 'phone'): string
     {
         $d = preg_replace('/\D/', '', $raw);

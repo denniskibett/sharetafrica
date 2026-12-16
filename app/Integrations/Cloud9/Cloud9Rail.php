@@ -188,9 +188,9 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
      * What Cloud9 will charge for a payout of $amount to this kind of destination (GET payout/payouts/quote/), cached for
      * 10 minutes. Null when Cloud9 can't be asked: the caller then uses Safaricom's band charge.
      */
-    public static function payoutCharge(string $destinationType, int $amount): ?int
+    public static function payoutCharge(string $destinationType, int $amount, ?string $phone = null): ?int
     {
-        $provider = in_array($destinationType, ['paybill', 'till', 'bank'], true) ? 'MPESA-B2B' : 'MPESA-B2C';
+        $provider = in_array($destinationType, ['paybill', 'till', 'bank'], true) ? 'MPESA-B2B' : self::phoneProvider((string) $phone);
         $shillings = intdiv($amount, 100);
         try {
             return \Illuminate\Support\Facades\Cache::remember("cloud9:quote:{$provider}:{$shillings}", now()->addMinutes(10), function () use ($provider, $shillings) {
@@ -282,8 +282,14 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
             'bank' => ['provider' => 'MPESA-B2B', 'account' => (string) (config('pricing.bank_paybills.'.($d['bank'] ?? ''))
                 ?? throw new \RuntimeException('No M-PESA paybill for bank '.($d['bank'] ?? '?'))), 'account_type' => 'PayBill',
                 'account_reference' => self::clean((string) ($d['account'] ?? ''))],
-            default => ['provider' => 'MPESA-B2C', 'account' => self::phone($request->party)],
+            default => ['provider' => self::phoneProvider((string) $request->party), 'account' => self::phone($request->party)],
         };
+    }
+
+    /** A phone payout: Airtel numbers go to Airtel Money (AIRTEL-B2C, 16 Dec), every other number to M-PESA. */
+    public static function phoneProvider(string $phone): string
+    {
+        return \App\Ramp\Destination::network($phone) === 'airtel' ? 'AIRTEL-B2C' : 'MPESA-B2C';
     }
 
     /** The Sharet reference the customer knows (SHUK7Q2M4D), from the order the request belongs to. */
