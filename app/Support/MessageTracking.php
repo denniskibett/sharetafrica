@@ -27,7 +27,9 @@ final class MessageTracking
 
             return MessageLog::create(['channel' => 'sms', 'to' => $phone, 'kind' => $key ? mb_substr($key, 0, 64) : null,
                 'preview' => mb_substr(str_replace("\n", ' | ', $text), 0, 191), 'ramp_order_id' => $uuid ? RampOrder::where('uuid', $uuid)->value('id') : null,
-                'triggered_at' => now(), 'meta' => ['length' => mb_strlen($text), 'parts' => (int) ceil(mb_strlen($text) / 153) ?: 1]]);
+                'triggered_at' => now(), 'meta' => ['length' => mb_strlen($text), 'parts' => (int) ceil(mb_strlen($text) / 153) ?: 1]
+                    // the full text, only until it is delivered or failed: a failed SMS goes by email (SmsFallback). Never a sign-in code.
+                    + ($key && str_starts_with($key, '2fa:') ? [] : ['text' => $text])]);
         } catch (\Throwable $e) {
             report($e);
 
@@ -107,13 +109,33 @@ final class MessageTracking
                     }
                     $log->forceFill($update)->save();
                     isset($update['status']) && $changed++;
-                    in_array($log->status, self::FINAL, true) && SmsCost::book($log);
+                    if (in_array($log->status, self::FINAL, true)) {
+                        SmsCost::book($log);
+                        $log->status === 'delivered' && $log->forceFill(['meta' => array_merge($log->meta ?? [], ['text' => null])])->save();
+                    }
                 } catch (\Throwable $e) {
                     report($e);
                 }
             });
 
         return $changed;
+    }
+
+    /**
+     * SMS refused or undelivered (2 min – 2 days ago) go by email (SmsFallback). Run after the send, not during it, so the
+     * receipt or reminder email that follows the SMS is already logged and nobody gets the same news twice.
+     */
+    public static function fallbackFailedSms(): int
+    {
+        $sent = 0;
+        MessageLog::where('channel', 'sms')->whereIn('status', ['failed', 'expired'])
+            ->whereBetween('triggered_at', [now()->subDays(2), now()->subMinutes(2)])->latest('id')->limit(200)->get()
+            ->filter(fn (MessageLog $log) => ! empty($log->meta['text']) && empty($log->meta['email_fallback']))
+            ->each(function (MessageLog $log) use (&$sent) {
+                SmsFallback::email($log) && $sent++;
+            });
+
+        return $sent;
     }
 
     /** Read the mail log for emails the mail service took: when the recipient's server accepted them, or bounced them. */
