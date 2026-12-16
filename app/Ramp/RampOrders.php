@@ -57,7 +57,7 @@ class RampOrders
         // API payments bring their own price from the business tariff (App\Api\Tariffs); the app uses the personal one
         $rail = $this->rails->paying($user, $type);
         $price = $price !== null ? array_intersect_key($price, array_flip(['fee', 'excise', 'rounding', 'total']))
-            : Pricing::quote($cents, $rail === 'cloud9' ? \App\Integrations\Cloud9\Cloud9Rail::payoutCharge($type, $cents) : null, $user);   // partner charge + Sharet's markup
+            : Pricing::quote($cents, $rail === 'cloud9' ? \App\Integrations\Cloud9\Cloud9Rail::payoutCharge($type, $cents, $party) : null, $user);   // partner charge + Sharet's markup
         $this->checkLimits($user, $price['total']);
         if ($funding === 'wallet' && $this->walletBalance($user) < $price['total']) {
             throw ValidationException::withMessages(['amount' => 'Your wallet has KES '.Money::format($this->walletBalance($user)).'. Add money or pay from M-PESA.']);
@@ -758,7 +758,7 @@ class RampOrders
         if ($req->rail !== 'cloud9' || $req->kind !== 'payout') {
             return 0;
         }
-        $charge = \App\Integrations\Cloud9\Cloud9Rail::payoutCharge((string) ($req->meta['destination_type'] ?? 'phone'), $req->amount);
+        $charge = \App\Integrations\Cloud9\Cloud9Rail::payoutCharge((string) ($req->meta['destination_type'] ?? 'phone'), $req->amount, (string) $req->party);
         if ($charge === null) {
             $bands = config('pricing.safaricom_bands');
             $charge = (collect($bands)->first(fn ($b) => $req->amount <= $b[0]) ?? end($bands))[1];
