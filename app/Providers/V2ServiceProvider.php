@@ -67,6 +67,7 @@ class V2ServiceProvider extends ServiceProvider
             $schedule->call(function () {
                 \App\Support\MessageTracking::checkSms();
                 \App\Support\MessageTracking::checkEmail();
+                \App\Support\MessageTracking::fallbackFailedSms();   // a refused or undelivered SMS goes by email
             })->everyTwoMinutes()->name('messages:track')->withoutOverlapping();
             // Every rail against Sharet's rate: a negative margin is flagged to negotiate with that rail
             $schedule->call(fn () => \App\Ramp\RailMargins::check())->dailyAt('08:15')->timezone('Africa/Nairobi')->name('rails:margins')->withoutOverlapping();
