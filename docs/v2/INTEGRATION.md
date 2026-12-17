@@ -32,7 +32,7 @@ typos in later versions. One per user and one per business (company); a business
 - Keys belong to the **business account** (company), created in Developers › API keys. Separate **sandbox**
   (`sk_test_`) and **live** (`sk_live_`) keys; sandbox money is simulated.
 - **Scopes** per key: `read`, `collect`, `payout`, `connect`. A key only does what its scopes allow.
-- **Payout keys**: live payout needs an IP allow-list, and batches above a threshold (KES 500,000 by default) need a
+- **Live keys**: every live call needs the business's server allow-list, and batches above a threshold (KES 500,000 by default) need a
   second approver in the dashboard before money leaves.
 - Every write takes an **`Idempotency-Key`** header: retries return the first result, never a second payment.
 - Live keys only after the business passes **KYB** (registration, KRA PIN, directors, settlement account).
@@ -295,9 +295,9 @@ the merchant's own Sharet ID → Breve marks the invoice paid on `payment_reques
   the version and discount. Sharet ↔ Sharet is always free. Version 1 holds the samples below. Collection fees
   (`collect_mpesa`) are in the table but not charged yet.
 
-- IP allow-list: live keys with the `payout` scope move money only from listed addresses (single IPs or ranges, /8 or
-  narrower, up to 20), set when the key is made or later under Access in Developers › API keys; without a list they get
-  `ip_allow_list_required`, from elsewhere `ip_not_allowed` (with the IP we saw). Sandbox keys and reading need no list.
+- IP allow-list (17 Dec): each business lists its servers once (single IPs or ranges, /8 or narrower); every call
+  with any of its live keys must come from one of them, whatever the scope. No list: `ip_allow_list_required`; from
+  elsewhere: `ip_not_allowed` (with the IP we saw). A personal key keeps its own list. Sandbox keys need no list.
   The API keys screen shows each key's scopes and addresses and the business's Sharet ID. **If Cloudflare or another
   proxy is ever put in front of sharet.africa, configure trusted proxies first**, or every caller will look like the proxy.
 

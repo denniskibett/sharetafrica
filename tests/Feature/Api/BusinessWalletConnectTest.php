@@ -38,6 +38,7 @@ class BusinessWalletConnectTest extends TestCase
         $k = new ApiKey(['user_id' => $owner->id, 'company_id' => $c->id, 'name' => 'Breve', 'environment' => 'live', 'scopes' => ['read', 'collect', 'payout', 'connect'], 'allowed_ips' => ['127.0.0.1'], 'enabled' => true]);
         $plain = $k->issue();
         $k->save();
+        $k->company?->forceFill(['api_allowed_ips' => ['127.0.0.1']])->save();   // the business's servers (one list for its keys)
         $h = ['Authorization' => "Bearer $plain"];
         $this->postJson('/api/v1/webhooks', ['url' => 'https://hooks.example.com/c', 'events' => ['account.connected', 'account.disconnected']], $h)->assertCreated();
 

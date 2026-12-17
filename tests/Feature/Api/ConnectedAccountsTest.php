@@ -37,6 +37,7 @@ class ConnectedAccountsTest extends TestCase
         $k = new ApiKey(['user_id' => $owner->id, 'company_id' => $c->id, 'name' => $name, 'environment' => 'live', 'scopes' => ['read', 'collect', 'payout', 'connect'], 'allowed_ips' => ['127.0.0.1'], 'enabled' => true]);
         $plain = $k->issue();
         $k->save();
+        $k->company?->forceFill(['api_allowed_ips' => ['127.0.0.1']])->save();   // the business's servers (one list for its keys)
 
         return [$c, ['Authorization' => "Bearer $plain"]];
     }

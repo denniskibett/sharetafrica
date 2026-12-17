@@ -35,6 +35,7 @@ class Company extends Model implements Wallet
         'verified_at',
         'verified_by',
         'settings',
+        'api_allowed_ips',
     ];
 
     /**
@@ -44,6 +45,7 @@ class Company extends Model implements Wallet
         'status' => 'boolean',
         'verified_at' => 'datetime',
         'settings' => 'array',
+        'api_allowed_ips' => 'array',   // the business's servers: every live API call must come from one
     ];
 
     /**

@@ -11,8 +11,8 @@
     $errors_ = [
         'invalid_api_key' => [401, 'The key is missing, wrong or switched off.'],
         'missing_scope' => [403, 'The key doesn\'t have the scope this call needs. Add it under Access in Developers › API keys.'],
-        'ip_allow_list_required' => [403, 'A live key needs its server addresses listed before it can pay out.'],
-        'ip_not_allowed' => [403, 'This live key pays out only from its listed addresses. The response says which IP we saw.'],
+        'ip_allow_list_required' => [403, 'A live key works only once your business has listed its server addresses.'],
+        'ip_not_allowed' => [403, 'Live keys work only from your listed servers. The response says which IP we saw.'],
         'business_not_verified' => [403, 'Live money needs a verified business (yours, and a connected business wallet\'s own). Use a sk_test_ key meanwhile.'],
         'not_connected' => [403, 'The Sharet-Account you sent hasn\'t connected to your business, or has disconnected.'],
         'not_allowed_by_account' => [403, 'The connected person didn\'t allow this (e.g. you asked to pay out, they allowed only collect).'],
@@ -91,7 +91,7 @@ curl https://sharet.africa/api/v1/accounts/me \
 <tr><td><code>connect</code></td><td>Ask people to connect their accounts</td></tr></table></div>
 <ul>
   <li><b>Sandbox and live are separate.</b> <code>sk_test_</code> keys never move real money; <code>sk_live_</code> keys need a verified business.</li>
-  <li><b>Live payouts need an IP allow-list:</b> list your servers' addresses or ranges on the key. Calls from anywhere else get <code>ip_not_allowed</code>.</li>
+  <li><b>Live keys need a server allow-list:</b> list your servers' addresses or ranges once for your business; every live call from anywhere else gets <code>ip_not_allowed</code>. Sandbox keys work from anywhere.</li>
   <li><b>Large batches need a second person:</b> live batches over KES 500,000 wait in Dashboard › API approvals for someone else from your business.</li>
 </ul>
 
