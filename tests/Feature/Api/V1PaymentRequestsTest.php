@@ -62,6 +62,7 @@ class V1PaymentRequestsTest extends TestCase
         $k = new ApiKey(['user_id' => $u->id, 'company_id' => $u->company_id, 'name' => 'scharge', 'environment' => $env, 'scopes' => $scopes, 'allowed_ips' => ['127.0.0.1'], 'enabled' => true]);
         $plain = $k->issue();
         $k->save();
+        $k->company?->forceFill(['api_allowed_ips' => ['127.0.0.1']])->save();   // the business's servers (one list for its keys)
 
         return ['Authorization' => "Bearer $plain"];
     }

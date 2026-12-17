@@ -44,7 +44,7 @@
         <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">Your keys</h3>
         <p class="text-sm text-gray-500 dark:text-gray-400">Test keys work in the sandbox only. Live keys move real money.</p>
       </div>
-      <button type="button" @click="creating = true; form = { name: '', environment: 'test', scopes: [], allowed_ips: '' }; errors = {}"
+      <button type="button" @click="creating = true; form = { name: '', environment: 'test', scopes: [], allowed_ips: @js(implode(', ', (array) ($company?->api_allowed_ips ?? []))) }; errors = {}"
               class="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800 dark:bg-[#D4FF3D] dark:text-gray-900">
         <x-heroicon-o-plus class="h-5 w-5" /> Add API key
       </button>
@@ -81,7 +81,7 @@
                   <template x-for="sc in k.scopes"><span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-white/10 dark:text-gray-300" x-text="sc"></span></template>
                   <span x-show="k.allowed_ips.length" class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300" x-text="k.allowed_ips.length + ' IP' + (k.allowed_ips.length > 1 ? 's' : '')"></span>
                 </div>
-                <p x-show="k.payout_blocked" class="mt-1.5 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300"><x-heroicon-o-exclamation-triangle class="h-4 w-4" /> Add your server IPs to pay out</p>
+                <p x-show="k.payout_blocked" class="mt-1.5 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300"><x-heroicon-o-exclamation-triangle class="h-4 w-4" /> Add your server IPs: this live key is refused until you do</p>
               </td>
               <td class="whitespace-nowrap px-5 py-3">
                 <span class="rounded-full px-2.5 py-0.5 text-xs font-medium"
@@ -145,10 +145,10 @@
           @endforeach
         </div>
       </fieldset>
-      <div class="mt-5" x-show="form.environment === 'live' && form.scopes.includes('payout')">
+      <div class="mt-5" x-show="form.environment === 'live'">
         <label class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Your servers' IP addresses</label>
         <input x-model="form.allowed_ips" class="{{ $input }}" placeholder="41.90.12.7, 196.201.0.0/16">
-        <p class="mt-1 text-xs text-gray-500">Live payouts only work from these addresses. Ranges are fine.</p>
+        <p class="mt-1 text-xs text-gray-500">Live keys only work from these addresses: every call, not just payouts. Ranges are fine.@if ($company) One list for all of {{ $company->name }}'s keys.@endif</p>
         <p x-show="errors.allowed_ips" class="mt-1 text-xs text-red-600" x-text="errors.allowed_ips"></p>
       </div>
       <div class="mt-5 rounded-xl bg-gray-50 p-4 text-xs text-gray-600 dark:bg-white/5 dark:text-gray-300">
@@ -176,10 +176,10 @@
           @endforeach
         </div>
       </fieldset>
-      <div class="mt-5" x-show="editing?.environment === 'live' && access.scopes.includes('payout')">
+      <div class="mt-5" x-show="editing?.environment === 'live'">
         <label class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Your servers' IP addresses</label>
         <input x-model="access.allowed_ips" class="{{ $input }}" placeholder="41.90.12.7, 196.201.0.0/16">
-        <p class="mt-1 text-xs text-gray-500">Live payouts only work from these addresses. Ranges are fine.</p>
+        <p class="mt-1 text-xs text-gray-500">Live keys only work from these addresses: every call, not just payouts. Ranges are fine. <span x-show="editing?.shared_ips">Changing them changes it for all your business's keys.</span></p>
         <p x-show="errors.allowed_ips" class="mt-1 text-xs text-red-600" x-text="errors.allowed_ips"></p>
       </div>
       <div class="mt-8 flex gap-3">

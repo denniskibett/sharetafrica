@@ -49,10 +49,24 @@ class ApiKey extends Model
         return in_array($scope, $this->scopes ?? ['read'], true);
     }
 
-    /** Is this caller address on the key's allow-list (single IPs or CIDR ranges)? */
+    /** The servers this key may be used from: its business's list (one for all its keys), or a personal key's own. */
+    public function allowList(): array
+    {
+        return array_values((array) ($this->company ? $this->company->api_allowed_ips : $this->allowed_ips));
+    }
+
+    /** Is this caller address on the allow-list (single IPs or CIDR ranges)? */
     public function ipAllowed(?string $ip): bool
     {
-        return $ip !== null && ! empty($this->allowed_ips) && \Symfony\Component\HttpFoundation\IpUtils::checkIp($ip, $this->allowed_ips);
+        $list = $this->allowList();
+
+        return $ip !== null && $list !== [] && \Symfony\Component\HttpFoundation\IpUtils::checkIp($ip, $list);
+    }
+
+    /** A live key with nowhere to be used from: every call is refused until servers are listed. */
+    public function blocked(): bool
+    {
+        return $this->isLive() && $this->allowList() === [];
     }
 
     /** "41.90.12.7, 196.201.0.0/16" or an array → a clean list, or null if any entry isn't an IP or range. */

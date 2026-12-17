@@ -15,7 +15,7 @@ class ApiKeyController extends Controller
     public function index(Request $request)
     {
         if ($request->wantsJson()) {
-            return response()->json(['keys' => $this->visible($request)->with('user:id,name,sharet_id', 'company:id,name,sharet_id')->latest()->get()->map(fn ($k) => $this->present($k))->values()]);
+            return response()->json(['keys' => $this->visible($request)->with('user:id,name,sharet_id', 'company:id,name,sharet_id,api_allowed_ips')->latest()->get()->map(fn ($k) => $this->present($k))->values()]);
         }
 
         $company = $request->user()->company;
@@ -37,16 +37,18 @@ class ApiKeyController extends Controller
         if ($ips === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['allowed_ips' => 'Use IP addresses or ranges like 41.90.12.7 or 196.201.0.0/16, separated by commas.']);
         }
-        $data['allowed_ips'] = $ips;
-
         $key = new ApiKey($data + ['user_id' => $request->user()->id, 'company_id' => $request->user()->company_id, 'enabled' => true]);
+        $list = $ips ?: ($key->company?->api_allowed_ips ?? []);   // nothing typed: the business's list, if it has one
+        if ($key->isLive() && $list === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['allowed_ips' => 'Live keys work only from your servers: add their IP addresses.']);
+        }
         $plain = $key->issue();
-        $key->save();
+        $this->saveIps($key, $ips, $ips !== []);
 
-        return response()->json(['message' => 'Key created. Copy it now: it will not be shown again.', 'plain' => $plain, 'key' => $this->present($key->load('user:id,name,sharet_id', 'company:id,name,sharet_id'))], 201);
+        return response()->json(['message' => 'Key created. Copy it now: it will not be shown again.', 'plain' => $plain, 'key' => $this->present($key->load('user:id,name,sharet_id', 'company:id,name,sharet_id,api_allowed_ips'))], 201);
     }
 
-    /** Change what a key may do and where live payouts may come from. */
+    /** Change what a key may do, and the servers its business's live keys may be used from. */
     public function settings(Request $request, int $id)
     {
         $key = $this->find($request, $id);
@@ -55,9 +57,21 @@ class ApiKeyController extends Controller
         if ($ips === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['allowed_ips' => 'Use IP addresses or ranges like 41.90.12.7 or 196.201.0.0/16, separated by commas.']);
         }
-        $key->update(['scopes' => array_values(array_unique(array_merge(['read'], $data['scopes'] ?? []))), 'allowed_ips' => $ips]);
+        $key->update(['scopes' => array_values(array_unique(array_merge(['read'], $data['scopes'] ?? [])))]);
+        $this->saveIps($key, $ips, $request->has('allowed_ips'));
 
-        return response()->json(['message' => 'Saved.', 'key' => $this->present($key->fresh(['user:id,name,sharet_id', 'company:id,name,sharet_id']))]);
+        return response()->json(['message' => $key->company ? 'Saved. The server addresses apply to all of '.$key->company->name.'\'s keys.' : 'Saved.', 'key' => $this->present($key->fresh(['user:id,name,sharet_id', 'company:id,name,sharet_id,api_allowed_ips']))]);
+    }
+
+    /** A business's keys share one server list (on the business); a personal key keeps its own. Saves the key. */
+    private function saveIps(ApiKey $key, array $ips, bool $given): void
+    {
+        if ($key->company) {
+            $given && $key->company->forceFill(['api_allowed_ips' => $ips ?: null])->save();
+        } else {
+            $key->allowed_ips = $ips;
+        }
+        $key->save();
     }
 
     public function toggle(Request $request, int $id)
@@ -109,8 +123,9 @@ class ApiKeyController extends Controller
             'hint' => $k->prefix.'…'.$k->last_four,   // copyable key ID (the secret itself is never stored)
             'account' => $k->company?->sharet_id ?? $k->user?->sharet_id,   // the Sharet ID the key acts for
             'scopes' => $k->scopes ?? ['read'],
-            'allowed_ips' => $k->allowed_ips ?? [],
-            'payout_blocked' => $k->environment === 'live' && in_array('payout', $k->scopes ?? [], true) && empty($k->allowed_ips),
+            'allowed_ips' => $k->allowList(),
+            'shared_ips' => (bool) $k->company,   // one list for all the business's keys
+            'payout_blocked' => $k->blocked(),   // (name kept for the page) a live key with no servers listed: every call refused
             'enabled' => $k->enabled,
             'owner' => $k->company?->name ?? $k->user?->name,
             'created_at' => $k->created_at?->timezone('Africa/Nairobi')->format('j M Y'),
