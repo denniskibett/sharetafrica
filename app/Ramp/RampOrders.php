@@ -108,8 +108,12 @@ class RampOrders
     }
 
     /** Wallet to wallet, to another Sharet user's @handle. Immediate, no fee, no rail: Dr 2100 sender / Cr 2100 recipient. */
-    public function transfer(User $from, string $handle, string $amount, ?string $note = null, ?string $ref = null): RampOrder
+    public function transfer(User $from, string $handle, string $amount, ?string $note = null, ?string $ref = null, ?string $uuid = null): RampOrder
     {
+        // $uuid: the caller's own id for this payment (a form's hidden field); sent twice, it is one payment
+        if ($uuid !== null && ($seen = RampOrder::where('uuid', $uuid)->where('user_id', $from->id)->where('destination_type', 'sharet')->first())) {
+            return $seen;
+        }
         \App\Support\Freeze::assertOpen($from);
         $to = Handle::find($handle) ?? throw ValidationException::withMessages(['handle' => 'No Sharet wallet has that @name.']);
         if ($to->is($from)) {
@@ -118,7 +122,7 @@ class RampOrders
         $cents = $this->cents($amount);
         $this->checkLimits($from, $cents);
         $fields = [
-            'uuid' => (string) Str::uuid(), 'user_id' => $from->id, 'recipient_user_id' => $to->id, 'rail' => 'internal',
+            'uuid' => $uuid ?? (string) Str::uuid(), 'user_id' => $from->id, 'recipient_user_id' => $to->id, 'rail' => 'internal',
             'destination_type' => 'sharet', 'destination' => ['handle' => Handle::for($to), 'name' => $to->name] + ($ref ? ['ref' => $ref] : []),   // $ref: the payment request it pays
             'payer_phone' => filled($from->phone) ? Destination::phone((string) $from->phone, 'payer') : '', 'funding' => 'wallet',
             'amount' => $cents, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => $cents, 'currency' => config('ledger.currency'),

@@ -10,6 +10,18 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.29.0 (19 Dec 2026)
+- My businesses: everyone signs up and verifies as a personal account (the lane question is gone from sign-up). "Add a
+  business" (Home, Profile, account menu) takes a name and a type and creates the business with its own wallet and
+  makes the person its owner, then leads into business verification; a person can add several.
+- Switcher at the top of every page: Personal or any business you belong to, with "Business" and the name always
+  shown. Fund a business by M-PESA from the owner's phone (the business pays money-in charges) or move money
+  from the personal wallet (free, PIN); owners can move it back, inside their approval limit.
+- For the Android app (next release): /api/mobile/v1/businesses (see docs/v2/MOBILE-API.md).
+- Developer access is now a link in the account menu, not a sign-up choice; applying no longer replaces your roles.
+- No migrations. Rolling back to v2.28.0 is safe without a database restore (the businesses and members created stay
+  as ordinary rows older code already reads).
+
 ## v2.28.0 (19 Dec 2026)
 - Saved payees on the web: "Your payees" in Send (search, pinned first, name first and number second, bank and biller
   logos where we have them, brand-coloured initials otherwise), "Save as…" after a payment (what for, Personal or

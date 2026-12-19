@@ -25,7 +25,10 @@ class OpenSignupTest extends TestCase
         $u = $this->register();
         $this->assertSame('invited', $u->onboarding_status);
         $this->assertNotNull($u->invited_at);
-        $this->actingAs($u)->get('/onboarding')->assertRedirect(route('onboarding.choose_lane'));
+        // v2.29: no lane question at sign-up, everyone starts personal
+        $this->actingAs($u)->get('/onboarding')->assertRedirect(route('onboarding.individual'));
+        $this->assertSame('individual', $u->fresh()->intent);
+        $this->assertSame('in_progress', $u->fresh()->onboarding_status);
     }
 
     public function test_sign_up_closed_waits_on_the_list(): void

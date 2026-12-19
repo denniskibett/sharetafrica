@@ -118,6 +118,13 @@ Route::prefix('mobile/v1')->name('api.money.mobile.')->controller(\App\Http\Cont
 */
 Route::prefix('mobile/v1')->name('api.mobile.')->middleware([\App\Http\Middleware\AuthenticateDevice::class, 'throttle:120,1,mobile-device'])->group(function () {
     Route::post('feedback', \App\Http\Controllers\FeedbackController::class)->middleware('throttle:10,1,feedback')->name('feedback'); // "How was that?" after the first payment
+    // My businesses (v2.29): the switcher, adding a business, and the funding screen. Moving money is below (api.money.*).
+    Route::controller(\App\Http\Controllers\Mobile\BusinessesController::class)->prefix('businesses')->name('businesses.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('throttle:10,1,mobile-business-add')->name('store');
+        Route::post('{business}/switch', 'switch')->where('business', '[0-9]+|personal')->middleware('throttle:30,1,mobile-business-switch')->name('switch');
+        Route::get('{id}/fund', 'fund')->whereNumber('id')->name('fund');
+    });
     Route::controller(\App\Http\Controllers\Mobile\BusinessController::class)->prefix('business')->name('business.')->group(function () {
         Route::get('/', 'home')->name('home');
         Route::get('batches', 'batches')->name('batches');
@@ -148,6 +155,9 @@ Route::prefix('mobile/v1')->name('api.mobile.')->middleware([\App\Http\Middlewar
 });
 
 Route::prefix('mobile/v1')->name('api.money.mobile.')->middleware([\App\Http\Middleware\AuthenticateDevice::class, 'throttle:30,1,mobile-money', \App\Http\Middleware\Idempotent::class])->group(function () {
+    Route::post('businesses/{id}/fund/mpesa', [\App\Http\Controllers\Mobile\BusinessesController::class, 'mpesa'])->whereNumber('id')->name('businesses.fund.mpesa');
+    Route::post('businesses/{id}/fund/move-in', [\App\Http\Controllers\Mobile\BusinessesController::class, 'moveIn'])->whereNumber('id')->name('businesses.fund.move-in');
+    Route::post('businesses/{id}/fund/move-out', [\App\Http\Controllers\Mobile\BusinessesController::class, 'moveOut'])->whereNumber('id')->name('businesses.fund.move-out');
     Route::post('business/batches/{id}/approve', [\App\Http\Controllers\Mobile\BusinessController::class, 'approve'])->name('business.batches.approve');
     Route::post('trade/orders/{id}/pay', [\App\Http\Controllers\Mobile\TradeController::class, 'pay'])->whereNumber('id')->name('trade.orders.pay');
     Route::post('trade/fx-quotes/{id}/pay', [\App\Http\Controllers\Mobile\TradeController::class, 'payQuote'])->name('trade.fx-quotes.pay');

@@ -8,12 +8,16 @@
 
   @include('profile.partials.summary-card')
 
-  @php $company = auth()->user()->company; @endphp
-  <x-ui.card class="mb-6" :title="$company ? $company->name : 'Start a business'"
-             :subtitle="$company ? ($company->verified_at ? 'Verified business. You are its account holder.' : 'Your business. Finish its details and documents so our team can verify it.') : 'Run a shop or a company? Open a business account from this one: its own Sharet ID, payments and settlements. Your personal account stays as it is.'">
+  @php $myBusinesses = \App\Business\Businesses::memberships(auth()->user()); @endphp
+  <x-ui.card class="mb-6" title="{{ $myBusinesses->isNotEmpty() ? 'Your businesses' : 'Add a business' }}"
+             subtitle="{{ $myBusinesses->isNotEmpty() ? 'Each business has its own wallet, apart from your personal money. Switch between them from the menu at the top.' : 'Run a shop or a company? Add a business from this account: its own Sharet ID, wallet and payments. Your personal account stays as it is.' }}">
     <x-slot:actions>
-      <x-ui.button :variant="$company ? 'secondary' : 'primary'" icon="building-storefront" href="{{ route('settings.company') }}">{{ $company ? 'Business settings' : 'Start a business' }}</x-ui.button>
+      @if (auth()->user()->company_id)<x-ui.button variant="secondary" icon="building-storefront" href="{{ route('settings.company') }}">Business settings</x-ui.button>@endif
+      <x-ui.button :variant="$myBusinesses->isNotEmpty() ? 'secondary' : 'primary'" icon="plus" href="{{ route('businesses.create') }}">Add a business</x-ui.button>
     </x-slot:actions>
+    @foreach ($myBusinesses as $mb)
+      <p class="py-1 text-sm">{{ $mb->company->name }} <span class="text-app-muted">· {{ ucfirst($mb->role) }}{{ $mb->company->verified_at ? ' · Verified' : ' · Not verified yet' }}</span></p>
+    @endforeach
   </x-ui.card>
 
   <x-ui.stats :cols="4" class="mb-6">

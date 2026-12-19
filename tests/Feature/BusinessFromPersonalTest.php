@@ -36,7 +36,7 @@ class BusinessFromPersonalTest extends TestCase
     {
         $user = $this->verified();
         $this->actingAs($user)->get('/profile')->assertOk()
-            ->assertSee('Start a business')->assertSee(route('settings.company'), false);
+            ->assertSee('Add a business')->assertSee(route('businesses.create'), false);
     }
 
     public function test_the_first_save_creates_the_business_and_makes_the_holder_a_merchant(): void
