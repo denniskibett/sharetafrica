@@ -20,7 +20,7 @@
       <button type="button" @click="close()" class="-ml-2 flex items-center gap-1 rounded-lg p-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5 sm:hidden" aria-label="Back">
         <x-heroicon-o-chevron-left class="h-6 w-6" /> Back</button>
       <div class="min-w-0 flex-1">
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white" @if ($titleExpr) x-text="{{ $titleExpr }}" @endif>{{ $title }}</h2>
+        <h2 tabindex="-1" autofocus class="text-lg font-semibold text-gray-900 outline-none dark:text-white" @if ($titleExpr) x-text="{{ $titleExpr }}" @endif>{{ $title }}</h2>
         @if ($subtitle)<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $subtitle }}</p>@endif
       </div>
       <button type="button" @click="close()" class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5 dark:hover:text-white" aria-label="Close"><x-heroicon-o-x-mark class="h-6 w-6" /></button>

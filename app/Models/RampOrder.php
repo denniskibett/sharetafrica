@@ -139,6 +139,16 @@ class RampOrder extends Model
         return $this->networkReference()['ref'] ?? $this->sharetReference();
     }
 
+    public function collectRequest(): BelongsTo
+    {
+        return $this->belongsTo(RailRequest::class, 'collect_request_id');
+    }
+
+    public function payoutRequest(): BelongsTo
+    {
+        return $this->belongsTo(RailRequest::class, 'payout_request_id');
+    }
+
     /**
      * The network's own reference for this payment (the M-PESA receipt, the bank's or the card's) and the network's
      * name, or null. Never the rail's internal id (a Cloud9 deposit or payout id): that one is for staff only
@@ -148,8 +158,7 @@ class RampOrder extends Model
      */
     public function networkReference(): ?array
     {
-        $id = $this->destination_type === 'wallet' ? $this->collect_request_id : $this->payout_request_id;
-        $req = $id ? RailRequest::find($id) : null;
+        $req = $this->destination_type === 'wallet' ? $this->collectRequest : $this->payoutRequest;   // eager-loaded by lists
         if (! $req || blank($req->receipt) || $req->receipt === $req->provider_reference) {
             return null;
         }
@@ -163,7 +172,7 @@ class RampOrder extends Model
      */
     public function mpesaPayload(): ?array
     {
-        $req = $this->collect_request_id ? RailRequest::find($this->collect_request_id) : null;
+        $req = $this->collectRequest;
         if (! $req || $req->rail === 'simulator') {
             return null;
         }

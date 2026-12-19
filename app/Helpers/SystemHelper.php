@@ -12,9 +12,11 @@ class SystemHelper
     /**
      * Get system settings with caching
      */
+    private static $memo = null;   // one read per request (the cache is the database: each read is a query)
+
     public static function settings()
     {
-        return Cache::rememberForever('system_settings', function () {
+        return self::$memo ??= Cache::rememberForever('system_settings', function () {
             return System::firstOrCreate([], [
                 'name' => config('app.name', 'Laravel'),
                 'slogan' => 'Your trusted application',
@@ -79,6 +81,7 @@ class SystemHelper
      */
     public static function clearCache()
     {
+        self::$memo = null;
         Cache::forget('system_settings');
     }
 

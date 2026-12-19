@@ -55,6 +55,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    /** Local-only passwordless "log in as" and role switcher (App\Support\DevLogin). Inert unless APP_ENV=local AND DEV_LOGIN=true. */
+    'dev_login' => (bool) env('DEV_LOGIN', false),
+
     'asset_url' => env('ASSET_URL'),
 
     /*

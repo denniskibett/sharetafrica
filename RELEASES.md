@@ -10,6 +10,18 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.31.1 (19 Dec 2026)
+- Audit fixes: the Transactions page stat cards no longer cut the amounts off on a phone (KES 19,873.00 was shown as
+  "19,87..."); the Send panel no longer lists a saved payee twice (under "Your payees" and again under "Recent"); the
+  panel opens without a focus ring on its Back/Close button; the "Your businesses" card on Home keeps its title on one
+  line on a phone; Profile shows "Personal" instead of "Not chosen" for a personal account; Support staff no longer see
+  a Reconciliation menu item that answers 403.
+- Faster: the transactions list read each payment's M-PESA reference with its own query (one per row) and now reads
+  them in one; the system settings are read once per request instead of several times (the cache is the database).
+- Local only, inert in production: `php artisan dev:seed-roles` (one user per role, refuses outside APP_ENV=local) and a
+  passwordless "log in as" / Switch role page at /dev/roles, registered only in local and answering 404 unless
+  APP_ENV=local and DEV_LOGIN=true. Tests prove it is a 404 and the "Switch role" link is absent otherwise.
+
 ## v2.31.0 (19 Dec 2026)
 - The web Home is rebuilt to the approved design: "Habari, <name>", an ink balance card (eye to hide, @name and
   Paybill / Account chips that copy, Add money / Send or pay / Request / Withdraw), a "This month" card with a

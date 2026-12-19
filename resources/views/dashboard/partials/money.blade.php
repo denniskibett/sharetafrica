@@ -341,7 +341,15 @@
       },
       setTo(t) { this.to = t; this.errors = {}; },
       pick(payload) { this.start({ ...payload, mode: 'send' }); },
-      recent() { return this.stats?.recent || []; },
+      // people paid recently who are not already saved (a saved payee is listed above, once)
+      recent() {
+        const k = (t, d) => t + '|' + JSON.stringify(Object.keys(d || {}).sort().map((x) => String(d[x]).toLowerCase()));
+        const saved = new Set(this.payees.map((p) => k(p.type, p.type === 'sharet' ? { handle: p.destination.handle } : p.destination)));
+        return (this.stats?.recent || []).filter((r) => {
+          const pl = r.payload || {};
+          return !saved.has(k(pl.to ? 'sharet' : pl.type, pl.to ? { handle: String(pl.to).replace(/^@/, '') } : pl.dest));
+        });
+      },
       async loadPayees() {
         try { this.payees = (await (await fetch(urls.payees, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })).json()).data || []; } catch (e) { this.payees = []; }
       },

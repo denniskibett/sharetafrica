@@ -26,5 +26,6 @@
                 {{ $slot }}
             </div>
         </div>
-    </body>
+    @include('dev.switcher')
+</body>
 </html>

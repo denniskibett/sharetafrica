@@ -125,7 +125,7 @@ class SystemController extends Controller
             }
         }
         $system->update($data);
-        Cache::forget('system_settings');
+        \App\Helpers\SystemHelper::clearCache();
         SystemHelper::clearCache();
 
         return $request->wantsJson()
@@ -150,7 +150,7 @@ class SystemController extends Controller
             'maintenance_mode' => !$system->maintenance_mode
         ]);
         
-        Cache::forget('system_settings');
+        \App\Helpers\SystemHelper::clearCache();
         SystemHelper::clearCache();
 
         return request()->wantsJson()

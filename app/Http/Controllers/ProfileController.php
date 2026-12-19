@@ -54,7 +54,7 @@ class ProfileController extends Controller
                 'avatar' => $user->avatar ? asset('storage/'.$user->avatar) : null,
                 'pin_set' => \App\Support\TransactionPin::isSet($user),
                 'initials' => \App\Support\Table::person($user)['initials'],
-                'lane' => People::lane($user->intent),
+                'lane' => (! $user->intent || $user->intent === 'undecided') && $user->hasRole('individual') ? 'Personal' : People::lane($user->intent),
                 'roles' => $user->getRoleNames()->map(fn ($r) => str_replace('_', ' ', $r)),
                 'status' => People::status($user->onboarding_status),
                 'email_verified' => (bool) $user->email_verified_at,

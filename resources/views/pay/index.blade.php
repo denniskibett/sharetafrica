@@ -34,10 +34,10 @@
           <p class="text-sm text-app-muted">{{ $label }}</p>
           <span @class(['flex h-9 w-9 items-center justify-center rounded-full', 'bg-app-in/15 text-app-in' => $key === 'month_in', 'bg-orange-500/15 text-orange-600 dark:text-orange-300' => $key === 'month_out', 'bg-app-lime text-[#050507]' => $key === 'wallet', 'bg-app-tile text-app-muted' => $key === 'month_fees'])><x-dynamic-component :component="'heroicon-o-'.$icon" class="h-5 w-5" /></span>
         </div>
-        <p @class(['mt-2 truncate text-[26px] font-bold leading-tight tabular-nums md:text-[30px]', 'text-app-in' => $key === 'month_in', 'text-app-ink' => $key === 'month_out'])>
-          <span class="text-sm font-semibold text-app-muted">KES</span> <span x-text="stats.{{ $key }} ?? '—'"></span>
+        <p @class(['mt-2 text-[22px] font-bold leading-tight tabular-nums [overflow-wrap:anywhere] sm:text-[26px] md:text-[30px]', 'text-app-in' => $key === 'month_in', 'text-app-ink' => $key === 'month_out'])>
+          <span class="block text-xs font-semibold text-app-muted sm:inline sm:text-sm">KES</span> <span x-text="stats.{{ $key }} ?? '—'"></span>
         </p>
-        <p class="mt-1 truncate text-xs text-app-muted" x-text="{{ $second }}"></p>
+        <p class="mt-1 text-xs text-app-muted" x-text="{{ $second }}"></p>
       </div>
     @endforeach
   </div>
