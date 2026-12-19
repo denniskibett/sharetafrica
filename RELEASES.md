@@ -10,6 +10,13 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.31.0 (19 Dec 2026)
+- The web Home is rebuilt to the approved design: "Habari, <name>", an ink balance card (eye to hide, @name and
+  Paybill / Account chips that copy, Add money / Send or pay / Request / Withdraw), a "This month" card with a
+  Statement button, a "Pay again" row of saved payees, and a Recent payments table with the Sharet and M-PESA/bank
+  references (cards on phones). Inside a business the card shows that business's own wallet, name and Business badge,
+  and no personal figures. No database changes, so rolling back is safe.
+
 ## v2.30.1 (19 Dec 2026)
 - The app's update notice carries each APK's sha256 (and the 32-bit file), so the app checks what it downloaded and
   fetches a damaged or leftover file again instead of Android's "problem parsing the package". No database changes.

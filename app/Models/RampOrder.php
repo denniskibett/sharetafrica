@@ -337,6 +337,8 @@ class RampOrder extends Model
             'timeline' => array_map(fn ($e) => $e + ['icon' => self::stepIcon($e['text'])], $this->timeline ?? []),
             'date' => $this->created_at?->timezone('Africa/Nairobi')->format('j M Y, H:i'),
             'url' => route('pay.show', $this->uuid),
+            'sharet_ref' => $this->sharetReference(),                    // SHUK… (Home's payments table)
+            'network_ref' => $this->networkReference()['ref'] ?? null,   // the M-PESA or bank reference, once there is one
             'sandbox' => $this->rail === 'simulator',
         ];
     }
