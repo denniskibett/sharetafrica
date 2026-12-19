@@ -126,7 +126,7 @@ class MobileController extends Controller
         $user = $request->user();
 
         return response()->json(['user' => $this->person($user), 'wallet' => ['balance' => Money::format($this->orders->walletBalance($user)), 'currency' => config('ledger.currency')],
-            'rates' => HomeRates::line(latest: true), 'usd' => HomeRates::usd(latest: true),
+            'rates' => HomeRates::line(latest: true, user: $user ?? $request->user()), 'usd' => HomeRates::usd(latest: true),
             'country' => (fn ($c) => ['code' => $c[0], 'name' => $c[1]])(HomeRates::country($user)),
             'payments_open' => ! Lockdown::ledgerFrozen(),
             // your own account number on Sharet's paybill (once made), and which ways to add money are open

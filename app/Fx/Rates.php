@@ -46,6 +46,9 @@ class Rates
         [$base, $quote] = $this->pair($pair);
         $today = now(config('fx.timezone'))->toDateString();
         $rate = DB::table('fx_rates')->where('pair', "$base/$quote")->where('rate_date', $today)->orderByDesc('id')->value('rate');
+        if (! $rate && ($mid = self::cloud9Mid($base, $quote)) !== null) {
+            $rate = $mid;   // Cloud9 is the rate source (19 Dec): its live mid-rate when today's isn't recorded (CBK blocks bots)
+        }
         if (! $rate) {
             throw FxException::make('rate_stale', "No Safaricom rate recorded for $base/$quote today. Cross-currency payments are paused until treasury records it.");
         }
@@ -116,14 +119,19 @@ class Rates
     /** What a customer pays in KES for one unit of $currency today ('buy') or gets for it ('sell'). */
     public function kesPer(string $currency, string $side = 'buy', ?string $kesPerReference = null, int $scale = 4): string
     {
-        $kesPerReference ??= bcdiv('1', $this->reference('KES/'.strtoupper($currency)), self::SCALE);
         if (config('fx.base') === 'cloud9' && ($cost = self::cloud9KesPer(strtoupper($currency), $side)) !== null) {
-            // What Cloud9 charges (buy) or pays (sell) per unit, then Sharet's margin in its favour
-            $m = bcdiv((string) config('fx.cloud9_margin_bps'), '10000', self::SCALE);
-            $v = $side === 'buy' ? bcmul($cost, bcadd('1', $m, self::SCALE), self::SCALE) : bcmul($cost, bcsub('1', $m, self::SCALE), self::SCALE);
+            // What Cloud9 charges (buy) or pays (sell) per unit, then Sharet's margin in its favour: a fixed number of
+            // shillings where set (USD: +1.30 buying, −2.00 selling), else cloud9_margin_bps
+            if (($fixed = config('fx.cloud9_fixed_kes.'.strtoupper($currency).'.'.$side)) !== null) {
+                $v = $side === 'buy' ? bcadd($cost, (string) $fixed, self::SCALE) : bcsub($cost, (string) $fixed, self::SCALE);
+            } else {
+                $m = bcdiv((string) config('fx.cloud9_margin_bps'), '10000', self::SCALE);
+                $v = $side === 'buy' ? bcmul($cost, bcadd('1', $m, self::SCALE), self::SCALE) : bcmul($cost, bcsub('1', $m, self::SCALE), self::SCALE);
+            }
 
             return bcadd($v, '0', $scale);
         }
+        $kesPerReference ??= bcdiv('1', $this->reference('KES/'.strtoupper($currency)), self::SCALE);
         if (($fixed = $this->fixedKes($currency, $side)) !== null) {
             $v = $side === 'buy' ? bcadd($kesPerReference, $fixed, self::SCALE) : bcsub($kesPerReference, $fixed, self::SCALE);
         } else {
@@ -132,6 +140,25 @@ class Rates
         }
 
         return bcadd($v, '0', $scale);
+    }
+
+    /**
+     * With FX_BASE=cloud9: the pair at the middle of Cloud9's buy and sell price, as stored (units of $quote per $base,
+     * e.g. KES/USD = dollars per shilling); null when the base isn't Cloud9 or it can't be read.
+     */
+    public static function cloud9Mid(string $base, string $quote): ?string
+    {
+        if (config('fx.base') !== 'cloud9' || $base !== 'KES') {
+            return null;
+        }
+        $buy = self::cloud9KesPer($quote, 'buy');
+        $sell = self::cloud9KesPer($quote, 'sell');
+        if ($buy === null || $sell === null) {
+            return null;
+        }
+        $kesPerUnit = bcdiv(bcadd($buy, $sell, self::SCALE), '2', self::SCALE);
+
+        return bcdiv('1', $kesPerUnit, self::SCALE);
     }
 
     /**
