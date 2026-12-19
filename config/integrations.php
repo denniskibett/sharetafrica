@@ -62,6 +62,8 @@ return [
             'payin_secret' => ['label' => 'PAYIN callback secret', 'secret' => true, 'help' => 'Cloud9 › Security, next to the PAYIN callback URL.'],
             'payout_secret' => ['label' => 'PAYOUT callback secret', 'secret' => true, 'help' => 'Cloud9 › Security, next to the PAYOUT callback URL.'],
             'chargeback_secret' => ['label' => 'CHARGEBACK callback secret', 'secret' => true, 'help' => 'Cloud9 › Security, next to the CHARGEBACK callback URL (card disputes).'],
+            'cards' => ['label' => 'Card top-ups', 'type' => 'select', 'options' => ['off' => 'Off', 'on' => 'On'],
+                'help' => 'Turn on only once Cloud9 has enabled card payments on this account (17 Dec live said "Card payments are not enabled"). Off: the card option is hidden in the app and on the web.'],
             'wallet_id' => ['label' => 'MAIN KES wallet ID', 'placeholder' => '7VXW9MJD', 'help' => 'Optional: Cloud9 uses your MAIN KES wallet when empty.'],
         ],
     ],

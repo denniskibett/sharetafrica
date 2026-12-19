@@ -16,8 +16,8 @@
     $ways = array_filter([
         ['sharet', 'From a Sharet wallet', 'Your @name and QR · free', 'at-symbol', 'bg-app-lime text-[#050507]'],
         ['mpesa', 'M-PESA prompt', 'We send a prompt to your phone', 'device-phone-mobile', 'bg-app-send/15 text-app-send'],
-        $cloud9 ? ['account', 'My account number', 'Anyone pays it from the M-PESA menu', 'hashtag', 'bg-app-pay/15 text-app-pay'] : null,
-        $cloud9 ? ['card', 'Debit or credit card', 'Visa or Mastercard', 'credit-card', 'bg-orange-500/15 text-orange-600 dark:text-orange-300'] : null,
+        $cloud9 ? ['account', 'M-PESA menu or your bank app', 'Paybill and your own account number', 'building-library', 'bg-app-pay/15 text-app-pay'] : null,
+        \App\Integrations\Cloud9\Cloud9Rail::cardsEnabled() ? ['card', 'Debit or credit card', 'Visa or Mastercard', 'credit-card', 'bg-orange-500/15 text-orange-600 dark:text-orange-300'] : null,
     ]);
     $receiveUrl = route('dashboard', ['panel' => 'send', 'to' => '@'.$handle]);
     $destinations = [
@@ -29,7 +29,7 @@
         ['bank', 'Bank account', 'Through the bank\'s paybill', 'building-library', 'bg-orange-500/15 text-orange-600 dark:text-orange-300'],
     ];
 @endphp
-<x-ui.slide-over name="money" title="Money" width="max-w-[720px]" x-text="({ send: 'Send money', receive: 'Receive money', withdraw: 'Withdraw' })[payload.mode] || 'Money'">
+<x-ui.slide-over name="money" title="Money" width="max-w-[720px]" x-text="({ send: 'Send money', receive: 'Add money', withdraw: 'Withdraw' })[payload.mode] || 'Money'">
   <div x-data="moneyPanel({ urls: { quote: '{{ route('pay.quote') }}', topUp: '{{ route('pay.top-up') }}', card: '{{ route('pay.card') }}', account: '{{ route('pay.account-number') }}', transfer: '{{ route('pay.transfer') }}', pin: '{{ route('pay.pin') }}', base: '{{ url('pay') }}' },
                             payer: @js($user->phone), receiveUrl: @js($receiveUrl), pinSet: @js(\App\Support\TransactionPin::isSet($user)) })"
        @slide-over.window="$event.detail.name === 'money' && start($event.detail.payload || {})" class="space-y-5">
@@ -223,12 +223,23 @@
               <div class="flex items-center justify-between"><dt class="text-sm text-gray-500">Name</dt><dd class="font-semibold">{{ $user->name }} · Sharet</dd></div>
             </dl>
           </div>
-          <ol class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
-            <li>1. M-PESA › Lipa na M-PESA › Pay Bill</li>
-            <li>2. Business number <b class="app-num" x-text="account.paybill"></b>, account number <b class="app-num" x-text="account.account"></b></li>
-            <li>3. Amount, then the M-PESA PIN. It lands in your Sharet wallet in seconds.</li>
-          </ol>
-          <p class="text-xs text-gray-500">Yours for good, and anyone can use it to pay you. A small payment charge comes off what arrives; every receipt shows it.</p>
+          <div x-data="{ via: 'mpesa' }" class="space-y-3">
+            <div class="flex gap-2" role="tablist">
+              <button type="button" role="tab" @click="via = 'mpesa'" :aria-selected="via === 'mpesa'" class="h-10 flex-1 rounded-full text-sm font-semibold" :class="via === 'mpesa' ? 'bg-app-ink text-app-panel' : 'bg-app-tile'">M-PESA menu</button>
+              <button type="button" role="tab" @click="via = 'bank'" :aria-selected="via === 'bank'" class="h-10 flex-1 rounded-full text-sm font-semibold" :class="via === 'bank' ? 'bg-app-ink text-app-panel' : 'bg-app-tile'">Bank app</button>
+            </div>
+            <ol x-show="via === 'mpesa'" class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
+              <li>1. M-PESA › Lipa na M-PESA › Pay Bill</li>
+              <li>2. Business number <b class="app-num" x-text="account.paybill"></b>, account number <b class="app-num" x-text="account.account"></b></li>
+              <li>3. Amount, then the M-PESA PIN. It lands in your Sharet wallet in seconds.</li>
+            </ol>
+            <ol x-show="via === 'bank'" x-cloak class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
+              <li>1. In your bank app (Equity, KCB, Co-op, NCBA, Stanbic, Absa…), choose <b>Pay bill</b> or <b>M-PESA Paybill</b>.</li>
+              <li>2. Business number <b class="app-num" x-text="account.paybill"></b>, account number <b class="app-num" x-text="account.account"></b></li>
+              <li>3. Enter the amount and confirm. It lands in your Sharet wallet within minutes; your bank may charge its own fee.</li>
+            </ol>
+          </div>
+          <p class="text-xs text-gray-500">Yours for good, and anyone can use it to pay you. Personal accounts get every shilling; the receipt shows what arrived. Use this account number every time so it reaches you.</p>
           <button type="button" x-show="account.account" @click="navigator.clipboard?.writeText(account.account); sharet.toast('Account number copied')" class="h-12 w-full rounded-full bg-app-tile text-sm font-semibold hover:bg-app-raised">Copy account number</button>
         </div>
         {{-- Card: a secure card page; the card charge is paid on top --}}

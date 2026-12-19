@@ -23,7 +23,7 @@
 @endphp
 <div class="flex flex-col gap-5"
      x-data="{ hidden: $persist(false).as('walletHidden'), shown: wallet, copy(text, what) { navigator.clipboard?.writeText(text); sharet.toast(what + ' copied') } }"
-     x-init="sharet.count(wallet, v => shown = v); $watch('wallet', w => sharet.count(w, v => shown = v))">
+     x-init="$watch('wallet', w => shown = w)">{{-- the real balance at once: a count-up showed passing amounts (94.63, 150.58…) that read as a wrong balance --}}
   <section class="flex flex-col gap-5 rounded-[20px] bg-[#0A0A0C] p-5 text-[#F4F4F0] md:min-h-[230px] md:p-6">
     <div>
       <p class="flex items-center gap-2 text-[13px] text-white/60">

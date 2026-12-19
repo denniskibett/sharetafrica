@@ -353,6 +353,14 @@ class Cloud9Rail implements PaymentRail, ProvidesStatements
     }
 
     /** @return array the Cloud9 integration's settings */
+    /** Cloud9 connected and card top-ups switched on (Integrations › Cloud9 › Card top-ups): off unless Cloud9 enabled cards. */
+    public static function cardsEnabled(): bool
+    {
+        $c = (array) Integrations::credentials('cloud9');
+
+        return filled($c['api_key'] ?? null) && ($c['cards'] ?? 'off') === 'on';
+    }
+
     public function credentials(): array
     {
         $c = (array) Integrations::credentials('cloud9');
