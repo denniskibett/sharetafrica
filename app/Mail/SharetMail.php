@@ -75,6 +75,15 @@ class SharetMail extends Mailable
         return $mail;
     }
 
+    /** A short heads-up about the person's own money (scheduled payments, budgets): heading, a few lines, one button. */
+    public static function notice(string $subject, string $heading, array $lines, ?array $button = null): self
+    {
+        return new self($subject, array_filter([
+            'preheader' => $lines[0] ?? $heading, 'eyebrow' => 'Sharet', 'heading' => $heading, 'lines' => $lines, 'button' => $button,
+            'after' => ['You can change this any time in Sharet.'],
+        ]));
+    }
+
     /** Contact form audience codes (HomeController::storeContact) as people read them. */
     public const AUDIENCES = [
         'merchant' => 'Merchant', 'individual' => 'Individual', 'trader' => 'Trader / importer / exporter',

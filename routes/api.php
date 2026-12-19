@@ -88,6 +88,21 @@ Route::prefix('mobile/v1')->name('api.mobile.')->controller(\App\Http\Controller
         Route::post('payees', [\App\Http\Controllers\PayeeController::class, 'store'])->middleware('throttle:30,1,mobile-payees')->name('payees.store');
         Route::patch('payees/{id}', [\App\Http\Controllers\PayeeController::class, 'update'])->whereNumber('id')->name('payees.update');
         Route::delete('payees/{id}', [\App\Http\Controllers\PayeeController::class, 'destroy'])->whereNumber('id')->name('payees.destroy');
+        Route::get('payees/{id}', [\App\Http\Controllers\PayeeController::class, 'show'])->whereNumber('id')->name('payees.show');
+        // scheduled payments, budgets and the Savings pot (v2.32); creating/changing auto-pay and moving savings are money routes below
+        Route::get('scheduled', [\App\Http\Controllers\ScheduledController::class, 'index'])->name('scheduled');
+        Route::get('scheduled/upcoming', [\App\Http\Controllers\ScheduledController::class, 'upcoming'])->name('scheduled.upcoming');
+        Route::post('scheduled/{id}/{action}', [\App\Http\Controllers\ScheduledController::class, 'action'])->whereNumber('id')->where('action', 'pause|resume|skip')->name('scheduled.action');
+        Route::delete('scheduled/{id}', [\App\Http\Controllers\ScheduledController::class, 'destroy'])->whereNumber('id')->name('scheduled.destroy');
+        Route::get('budgets', [\App\Http\Controllers\BudgetsController::class, 'index'])->name('budgets');
+        Route::get('budgets/summary', [\App\Http\Controllers\BudgetsController::class, 'summary'])->name('budgets.summary');
+        Route::get('budgets/savings', [\App\Http\Controllers\BudgetsController::class, 'savings'])->name('budgets.savings');
+        Route::get('budgets/recap', [\App\Http\Controllers\BudgetsController::class, 'recap'])->name('budgets.recap');
+        Route::post('budgets/savings/round-ups', [\App\Http\Controllers\BudgetsController::class, 'roundUps'])->name('budgets.round-ups');
+        Route::post('budgets/savings/reminders', [\App\Http\Controllers\BudgetsController::class, 'reminders'])->name('budgets.reminders');
+        Route::patch('budgets/{kind}', [\App\Http\Controllers\BudgetsController::class, 'update'])->where('kind', 'fun|monthly|business|savings')->name('budgets.update');
+        Route::patch('orders/{uuid}/tag', [\App\Http\Controllers\OrderTagController::class, 'update'])->name('orders.tag');
+        Route::get('statements/business', [\App\Http\Controllers\StatementController::class, 'business'])->name('statements.business');
         Route::get('kyc', [\App\Http\Controllers\Mobile\KycController::class, 'show'])->name('kyc');
         Route::post('kyc/documents/{type}', [\App\Http\Controllers\Mobile\KycController::class, 'upload'])->where('type', '[a-z_]+')->middleware('throttle:30,1,mobile-kyc')->name('kyc.upload');
         Route::post('quick-pay', 'quickPay')->middleware('throttle:10,1,mobile-quick-pay')->name('quick-pay');
@@ -110,6 +125,10 @@ Route::prefix('mobile/v1')->name('api.money.mobile.')->controller(\App\Http\Cont
         Route::post('add-money', 'addMoney')->name('add-money');
         Route::post('add-money/card', 'addByCard')->name('add-money-card');
         Route::post('requests/{id}/pay', 'payRequest')->name('requests.pay');
+        Route::post('scheduled', [\App\Http\Controllers\ScheduledController::class, 'store'])->name('scheduled.store');
+        Route::patch('scheduled/{id}', [\App\Http\Controllers\ScheduledController::class, 'update'])->whereNumber('id')->name('scheduled.update');
+        Route::post('budgets/savings/add', [\App\Http\Controllers\BudgetsController::class, 'add'])->name('savings.add');
+        Route::post('budgets/savings/withdraw', [\App\Http\Controllers\BudgetsController::class, 'withdraw'])->name('savings.withdraw');
     });
 
 /*

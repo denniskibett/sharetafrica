@@ -145,3 +145,61 @@ Tests: `tests/Feature/Business/BusinessAppTest.php`, `tests/Feature/Trade/TradeA
 | POST | `cashier/close` | End of day for this till; locks the phone |
 
 Money calls (need `Idempotency-Key`): `merchant/charges`, `merchant/refunds/{uuid}/approve`, `merchant/sales/{uuid}/refund`, `cashier/charges`. Tests: `tests/Feature/Mobile/MerchantCashierTest.php`.
+
+## Scheduled and budgets (v2.32)
+
+All under `/api/mobile/v1` with the device token. Money routes (Idempotency-Key header, ledger freeze) are marked **money**. Amounts are strings like `"15,000.00"` (KES, whole shillings in); `*_cents` fields are integers. Dates are Africa/Nairobi.
+
+### Tag and category on every payment
+- `POST quote` (and the web `pay/quote`, `pay/transfer`) accept optional `tag` (`personal|business`) and `category` (Payees categories). Default: the saved payee's, else what the person chose last time for that destination, else Business for business-lane people.
+- Every order in `present()` (activity, orders/{uuid}, receipts) now has `tag`, `category` and `taggable` (true for the person's own outgoing payments).
+- `PATCH orders/{uuid}/tag` `{tag?, category?, always?}` -> `{order, message}`. `always: true` also tags the saved payee (created if missing). 404 for orders that are not the person's own outgoing payments; 422 with neither field.
+
+### Activity filters and Business statement
+- `GET activity?tag=personal|business&category=Rent&from=2026-12-01&to=2026-12-31` (any combination; Personal also includes money in). Failed rows keep their `flow: none` styling data.
+- `GET statements/business?from=&to=&format=csv|pdf|json` (or `month=2026-12`; default this month; max 13 months, else 422). Business-tagged payments that went through: date, payee, what for, amount, fee on its own column, total, Sharet reference, M-PESA/bank reference. `csv`/`pdf` download; `json` -> `{from, to, count, data[]}`.
+- Web: Activity (`/pay`) has All/Personal/Business, category, date range and an Export button (`/pay/statement/business`).
+
+### Payee detail
+- `GET payees/{id}` -> the payee (as `GET payees`) plus `month_total`, `year_total`, `history[]` (`uuid, date, amount, signed, tag, category, url`, newest first, up to 50) and `schedules[]`. 404 if not theirs.
+- `DELETE payees/{id}`: if the payee has active or paused schedules -> `409 {error: "has_schedules", message, schedules[]}`; repeat with `?cancel_schedules=1` (or JSON `cancel_schedules: true`) to delete it and end them. History stays (the schedule keeps the payee's name).
+- Web page: `/payees/{id}` (Send, Edit, Pin, Make recurring -> `/pay/scheduled?payee={id}`, Delete).
+
+### Scheduled payments
+Schedule object: `{id, payee_id, payee, initials, subtitle, amount, amount_cents, tag, category, frequency, interval, day, frequency_label, start_date, end:{mode,after,date}, mode, mode_label, status, paused_reason, next_date, next_label, days_until, failure_count}`.
+`frequency`: `once | weekly | every_n_weeks (interval 2-12) | monthly_day (day 1-31; 29-31 mean the last day of a shorter month) | last_day_of_month`. `end.mode`: `never | after_n (end_after) | on_date (end_date)`. `mode`: `auto_pay | remind_me`. `status`: `active | paused | ended`; `paused_reason`: `user | account_restricted`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `scheduled` | `{data: [schedule], upcoming: {...}, categories}` (active and paused). |
+| GET | `scheduled/upcoming?days=30` | `{days, items[{schedule, date, label, amount, amount_cents}], count, total, total_cents, balance, short_by (null when covered), short_by_cents, short_note}`. Balance is the available balance (excludes Savings). |
+| **POST** | `scheduled` | **money**. `payee_id, amount, frequency, interval?, day?, start_date, end_mode?, end_after?, end_date?, mode, tag?, category?, pin`. `pin` is required for `auto_pay` (checked once, never stored; only that it was approved is kept). 201 `{schedule, message}`; 422 `errors.pin|start_date|amount|...`. Start today or later. |
+| **PATCH** | `scheduled/{id}` | **money**. Any of the fields above; changing an auto-pay's payee/amount (or switching to auto-pay) needs `pin` again. |
+| POST | `scheduled/{id}/pause` · `resume` · `skip` | `skip` = this date only. `resume` is refused (422) while the account is restricted. |
+| DELETE | `scheduled/{id}` | Cancels (status `ended`). |
+
+What the server does (`schedules:run`, every 15 minutes, idempotent):
+- **Auto-pay** at 08:00 on the date: a normal wallet payment (quote + confirm: limits, AML, fees, freeze apply). One run per (schedule, date) is enforced by a unique key, so it can never pay twice. Short balance: nothing is paid; retries at 18:00 and 08:00 next morning (3 tries), then the run is `missed` and the person is told by SMS and email.
+- **Remind me** on the date: SMS and email with a link `GET /pay/scheduled/{id}/open` (web) that opens Home's money panel prefilled; they pay with their PIN.
+- **Day-before notice** (08:00-21:00, once): "KES 15,000 rent to Landlord tomorrow. Balance KES 9,200. Add KES 5,800 so it goes through." No messages 21:00-08:00.
+- A frozen, disabled or unverified account: every schedule is paused (`paused_reason: account_restricted`) and the person is told once.
+
+### Budgets and Savings
+Budget object: `{id, kind: fun|monthly|business|savings, name, amount, amount_cents, categories, percent, state: ok|amber|red, text}`; spending kinds add `spent, spent_cents, remaining, over_by`; `savings` adds `target, saved_this_month, pot, pot_cents, streak, round_ups, rhythm`. Amber from 80%, red from 100%. Budgets never block a payment; one message at 80% and one at 100% each month.
+Counting: Monthly = every Personal payment; Business = every Business payment; Fun = Personal payments in its categories (default Food, Transport, Other); categories can be changed per budget. A payment's own tag/category wins, else its payee's.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `budgets` | `{month, month_label, days_left, budgets[4], note, recap_available}`. Seeds suggested defaults the first time (shaped by last month's spending). |
+| GET | `budgets/summary` | For Home: `{available, available_cents, savings (null if 0), savings_cents, savings_line ("+ KES 3,000 in Savings"), rings[{kind,name,percent,state}], next_scheduled: {id,payee,amount,date,days_until,mode,text}|null}`. |
+| PATCH | `budgets/{fun\|monthly\|business\|savings}` | `amount` (limit; for savings the monthly target), `name`, `categories[]` (spending budgets), `rhythm`, `round_ups` (savings). Returns the overview. |
+| GET | `budgets/savings` | Budget fields plus `moves[]` (`direction, amount, signed, source: manual\|roundup, date`), `next_reminder`, `note`. |
+| **POST** | `budgets/savings/add` | **money**. `{amount, pin}` wallet -> pot, 201 `{message, pot, wallet}`. 422 if the wallet is short or the PIN is wrong. |
+| **POST** | `budgets/savings/withdraw` | **money**. `{amount, pin}` pot -> wallet, free, any time. 422 if more than the pot holds. |
+| POST | `budgets/savings/round-ups` | `{enabled: bool}`. Rounds each wallet payment up to the next KES 10 into Savings (default off). |
+| POST | `budgets/savings/reminders` | `{rhythm: weekly\|monthly\|off}`. At most one reminder a day, none 21:00-08:00, none once this month's target is met. |
+| GET | `budgets/recap?month=2026-11` | Default last month: `{month, month_label, spent, payments, vs_last_month:{cents,text}, top_categories[], budgets_on_track, budgets_total, saved, streak}`. Shown on the 1st. |
+
+The Savings pot is real, ring-fenced money (ledger account 2120, journal Dr wallet / Cr savings). **The wallet balance everywhere (`me.wallet.balance`, `GET budgets/summary.available`, payments) excludes it**, so no payment can spend it. Show it as "+ KES X in Savings" under the balance.
+
+Tests: `tests/Feature/Mobile/ScheduledBudgetsApiTest.php`, `tests/Feature/Schedules/SchedulesTest.php`, `tests/Feature/Budgets/BudgetsTest.php`.

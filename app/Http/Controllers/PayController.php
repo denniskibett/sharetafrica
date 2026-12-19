@@ -29,6 +29,7 @@ class PayController extends Controller
             ->orWhere('destination->paid_by', $me->id))   // M-PESA payments I made to a business on its pay page (display only)
             ->whereNotIn('status', ['quoted', 'expired', 'reversed']) // quotes nobody confirmed, and test money undone, are not transactions
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s));
+        \App\Support\ActivityFilters::apply($query, $request, $me);   // Personal / Business, category, dates (v2.32)
         $mine = RampOrder::where('user_id', $me->id);
 
         return Table::respond($request, $query, fn (RampOrder $o) => $o->present($me) + [
@@ -115,8 +116,9 @@ class PayController extends Controller
             'account' => ['nullable', 'string', 'max:30'],
             'bank' => ['nullable', 'string', 'max:20'],
             'funding' => ['nullable', 'in:mpesa,wallet'],
+            'tag' => ['nullable', 'in:personal,business'], 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)],
         ]);
-        $order = $this->orders->quote($request->user(), $data['type'], $data, $data['amount'], $data['note'] ?? null, $data['funding'] ?? 'mpesa');
+        $order = $this->orders->quote($request->user(), $data['type'], $data, $data['amount'], $data['note'] ?? null, $data['funding'] ?? 'mpesa', null, $data['tag'] ?? null, $data['category'] ?? null);
 
         return response()->json(['order' => $order->present()]);
     }
@@ -133,9 +135,10 @@ class PayController extends Controller
 
     public function transfer(Request $request)
     {
-        $data = $request->validate(['handle' => ['required', 'string', 'max:40'], 'amount' => ['required', 'string', 'max:20'], 'note' => ['nullable', 'string', 'max:140'], 'pin' => ['required', 'string']]);
+        $data = $request->validate(['handle' => ['required', 'string', 'max:40'], 'amount' => ['required', 'string', 'max:20'], 'note' => ['nullable', 'string', 'max:140'], 'pin' => ['required', 'string'],
+            'tag' => ['nullable', 'in:personal,business'], 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)]]);
         TransactionPin::check($request->user(), $data['pin']);
-        $order = $this->orders->transfer($request->user(), $data['handle'], $data['amount'], $data['note'] ?? null);
+        $order = $this->orders->transfer($request->user(), $data['handle'], $data['amount'], $data['note'] ?? null, null, null, $data['tag'] ?? null, $data['category'] ?? null);
 
         return response()->json(['order' => $order->present($request->user()), 'message' => 'Sent to '.$order->recipient().'.']);
     }

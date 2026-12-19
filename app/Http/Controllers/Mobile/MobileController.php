@@ -214,8 +214,8 @@ class MobileController extends Controller
     public function activity(Request $request): JsonResponse
     {
         $user = $request->user();
-        $page = RampOrder::where(fn ($q) => $q->where('user_id', $user->id)->orWhere('recipient_user_id', $user->id))
-            ->whereNotIn('status', ['quoted', 'expired', 'reversed'])->latest('id')->paginate(20);
+        $page = \App\Support\ActivityFilters::apply(RampOrder::where(fn ($q) => $q->where('user_id', $user->id)->orWhere('recipient_user_id', $user->id))
+            ->whereNotIn('status', ['quoted', 'expired', 'reversed']), $request, $user)->latest('id')->paginate(20)->withQueryString();   // ?tag=personal|business&category=&from=&to=
 
         // This month: money in, money out, and every fee and charge paid (nothing hidden)
         $month = RampOrder::where('created_at', '>=', now('Africa/Nairobi')->startOfMonth()->utc())->where('status', 'paid')
@@ -348,8 +348,9 @@ class MobileController extends Controller
             'amount' => 'required|string|max:20', 'note' => 'nullable|string|max:140',
             'phone' => 'nullable|string|max:20', 'paybill' => 'nullable|string|max:10', 'till' => 'nullable|string|max:10',
             'account' => 'nullable|string|max:30', 'bank' => 'nullable|string|max:20',
+            'tag' => 'nullable|in:personal,business', 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)],
         ]);
-        $order = $this->orders->quote($request->user(), $data['type'] ?? 'phone', $data, $data['amount'], $data['note'] ?? null, 'wallet');
+        $order = $this->orders->quote($request->user(), $data['type'] ?? 'phone', $data, $data['amount'], $data['note'] ?? null, 'wallet', null, $data['tag'] ?? null, $data['category'] ?? null);
 
         return response()->json(['order' => $order->present($request->user())], 201);
     }

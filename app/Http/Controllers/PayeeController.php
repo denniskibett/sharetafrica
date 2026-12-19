@@ -32,9 +32,28 @@ class PayeeController extends Controller
         return response()->json(Payees::present(Payees::save($request->user(), $request->validate($this->rules()), $payee)));
     }
 
+    /** One payee with totals and history (app and web). The web page itself is /payees/{id} without JSON. */
+    public function show(Request $request, int $id)
+    {
+        $payee = Payee::where('user_id', $request->user()->id)->findOrFail($id);
+        if (! $request->expectsJson() && ! $request->routeIs('api.*')) {
+            return view('payees.show', ['payeeId' => $payee->id]);
+        }
+
+        return response()->json(Payees::detail($request->user(), $payee) + ['categories' => Payees::CATEGORIES]);
+    }
+
+    /** Deleting a payee that has schedules asks first: send cancel_schedules=true to end them too. */
     public function destroy(Request $request, int $id): JsonResponse
     {
-        Payee::where('user_id', $request->user()->id)->findOrFail($id)->delete();
+        $payee = Payee::where('user_id', $request->user()->id)->findOrFail($id);
+        $active = \App\Models\ScheduledPayment::where('payee_id', $payee->id)->whereIn('status', ['active', 'paused'])->get();
+        if ($active->isNotEmpty() && ! $request->boolean('cancel_schedules')) {
+            return response()->json(['error' => 'has_schedules', 'message' => 'This payee has scheduled payments. Delete it and cancel them too?',
+                'schedules' => $active->map(fn ($s) => \App\Schedules\Schedules::present($s))->values()], 409);
+        }
+        \App\Schedules\Schedules::cancelForPayee($payee);
+        $payee->delete();
 
         return response()->json(['message' => 'Removed. Your past payments stay in Activity.']);
     }

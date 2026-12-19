@@ -56,6 +56,7 @@ return [
     'templates' => [
         '2100' => ['name' => 'Wallet', 'type' => 'liability', 'book' => 'customer', 'allow_negative' => false],
         '2110' => ['name' => 'Reserved in wallet', 'type' => 'liability', 'book' => 'customer', 'allow_negative' => false],
+        '2120' => ['name' => 'Customer savings', 'type' => 'liability', 'book' => 'customer', 'allow_negative' => false],   // v2.32: a person's ring-fenced savings pot (2110 was taken by "Reserved in wallet")
         '2200' => ['name' => 'Ramp order', 'type' => 'liability', 'book' => 'customer', 'allow_negative' => false],
         '2210' => ['name' => 'Merchant settlement payable', 'type' => 'liability', 'book' => 'customer', 'allow_negative' => false],
         '2410' => ['name' => 'Business payout float', 'type' => 'liability', 'book' => 'customer', 'allow_negative' => false],
@@ -66,7 +67,7 @@ return [
     | Codes match by prefix, so '2100' covers every customer's wallet.
     */
     'safeguarded_assets' => ['1110', '1120', '1130', '1140', '1150', '1160', '1210', '1250', '1310'],
-    'customer_liabilities' => ['2100', '2110', '2150', '2200', '2210', '2410'],
+    'customer_liabilities' => ['2100', '2110', '2120', '2150', '2200', '2210', '2410'],
 
     // A ramp order account older than this with money still in it is reported by ledger:check.
     'ramp_order_max_minutes' => 30,

@@ -8,6 +8,8 @@
   <a href="{{ route('pay.index') }}" class="{{ $link }}"><x-heroicon-o-arrows-right-left class="h-5 w-5" /> Transactions</a>
   <a href="{{ route('home') }}" class="{{ $link }}"><x-heroicon-o-globe-alt class="h-5 w-5" /> Sharet website</a>
   <a href="{{ route('requests') }}" class="{{ $link }}"><x-heroicon-o-arrow-down-left class="h-5 w-5" /> Request and split</a>
+  <a href="{{ route('scheduled.page') }}" class="{{ $link }}"><x-heroicon-o-calendar-days class="h-5 w-5" /> Scheduled payments</a>
+  <a href="{{ route('budgets.page') }}" class="{{ $link }}"><x-heroicon-o-chart-pie class="h-5 w-5" /> Budgets and Savings</a>
   {{-- Every verified account holder can add a business from here (App\Business\Businesses::add); Developer access is the developer lane --}}
   @if ($user->company_id)<a href="{{ route('settings.company') }}" class="{{ $link }}"><x-heroicon-o-building-storefront class="h-5 w-5" /> Business settings</a>
   <a href="{{ route('businesses.fund') }}" class="{{ $link }}"><x-heroicon-o-banknotes class="h-5 w-5" /> Fund this business</a>@endif
