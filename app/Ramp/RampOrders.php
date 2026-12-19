@@ -446,9 +446,10 @@ class RampOrders
             $req->fill(['status' => 'succeeded', 'receipt' => $result->receipt, 'failure' => null, 'completed_at' => now()])->save();
             $topUp = $o->destination_type === 'wallet';
             $req->forceFill(['meta' => array_merge($req->meta ?? [], array_filter(['charge' => $result->charge ?: null, 'network' => $result->network]))])->save();
-            [$credited, $markup] = $topUp ? $this->chargeToCustomer($o, $req) : [$o->total, 0];
+            $customerPays = $topUp && (self::topUpCharged($o) || ($req->meta['method'] ?? null) === 'card');   // a card's charge is paid on top at checkout
+            [$credited, $markup] = $customerPays ? $this->chargeToCustomer($o, $req, self::topUpCharged($o)) : [$o->total, 0];
             $this->ledger->post("ramp:{$o->uuid}:collected", 'ramp_collect', [
-                ...$this->collectedLegs($req, $o->total, $topUp),
+                ...$this->collectedLegs($req, $o->total, $customerPays),
                 Ledger::credit($this->ledger->account('2100', $o->user), $credited),
                 ...$this->markupLegs($markup),
             ], ['source' => $o, 'memo' => 'Late M-PESA confirmation from '.$o->payer_phone.' · '.$result->receipt]);
@@ -510,9 +511,10 @@ class RampOrders
                 return null;
             }
             $topUp = $o->destination_type === 'wallet';
-            [$credited, $markup] = $topUp ? $this->chargeToCustomer($o, $req) : [$o->total, 0];
+            $customerPays = $topUp && (self::topUpCharged($o) || ($req->meta['method'] ?? null) === 'card');   // a card's charge is paid on top at checkout
+            [$credited, $markup] = $customerPays ? $this->chargeToCustomer($o, $req, self::topUpCharged($o)) : [$o->total, 0];
             $this->ledger->post("ramp:{$o->uuid}:collected", 'ramp_collect', [
-                ...$this->collectedLegs($req, $o->total, $topUp),
+                ...$this->collectedLegs($req, $o->total, $customerPays),
                 Ledger::credit($topUp ? $this->ledger->account('2100', $o->user) : $orderAcct, $credited),
                 ...$this->markupLegs($markup),
             ], ['source' => $o, 'memo' => ($topUp ? (\App\Models\ApiPaymentRequest::where('public_id', $o->sharetReference())->where('user_id', $o->user_id)->exists()
@@ -601,14 +603,24 @@ class RampOrders
     }
 
     /**
+     * Who pays for money in (you decided, 19 Dec): businesses pay the rail's charge and Sharet's markup out of what
+     * arrives; personal accounts get the full amount they top up, and Sharet pays the rail's charge (5130). A personal
+     * card top-up still pays the card charge, on top at checkout, but no markup.
+     */
+    public static function topUpCharged(RampOrder $o): bool
+    {
+        return (bool) $o->user?->is_business_wallet;
+    }
+
+    /**
      * A top-up the rail charged for (Cloud9 takes its charge out of the deposit): the customer pays it. The order keeps
      * what they paid by M-PESA as total, the charge as fee, and what reached the wallet as amount. Returns that amount.
      */
-    private function chargeToCustomer(RampOrder $o, RailRequest $req): array
+    private function chargeToCustomer(RampOrder $o, RailRequest $req, bool $withMarkup = true): array
     {
         $charge = min((int) ($req->meta['charge'] ?? 0), $o->total);
-        // Sharet's markup on money in through a partner (Cloud9 or our M-PESA paybill), not the simulator
-        $markup = in_array($req->rail, config('pricing.sharet_markup.money_in_rails'), true) ? min(Markup::cents($o->total, $o->user), $o->total - $charge) : 0;
+        // Sharet's markup on money in through a partner (Cloud9 or our M-PESA paybill), not the simulator: businesses only
+        $markup = $withMarkup && in_array($req->rail, config('pricing.sharet_markup.money_in_rails'), true) ? min(Markup::cents($o->total, $o->user), $o->total - $charge) : 0;
         if ($charge || $markup) {
             $o->forceFill(['fee' => $charge + $markup, 'amount' => $o->total - $charge - $markup]);
         }

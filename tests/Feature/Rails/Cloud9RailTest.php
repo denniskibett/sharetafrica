@@ -59,7 +59,7 @@ class Cloud9RailTest extends TestCase
         return $this->postJson('/rails/cloud9/callback', ['event_type' => $event] + $body, ['X-Cloud9-Callback-Secret' => $secret]);
     }
 
-    public function test_money_in_by_cloud9_the_customer_pays_the_charge_and_sees_only_sharet(): void
+    public function test_a_personal_top_up_by_cloud9_lands_in_full_and_sees_only_sharet(): void
     {
         $this->route('collect', 'cloud9');
         $deposit = ['id' => '68MW27JX', 'provider' => 'MPESA-C2B', 'status' => 'SUCCESS', 'amount' => '100.00', 'charge' => '1.50', 'taxes' => '0.00', 'net_amount' => '98.50', 'provider_reference' => 'NLJ7RT61SV'];
@@ -68,6 +68,46 @@ class Cloud9RailTest extends TestCase
             self::BASE.'payin/deposits/68MW27JX/' => Http::response($deposit),
         ]);
         $jane = $this->person();
+        $order = $this->orders->confirm($this->orders->topUp($jane, '100'));
+        $this->assertSame('collecting', $order->status);
+
+        Http::assertSent(fn (Request $r) => $r->url() === self::BASE.'payin/deposits/init/' && $r['amount'] === 100 && $r['provider'] === 'MPESA-C2B'
+            && $r['phone_number'] === '254712345678' && $r['reference'] === $order->sharetReference() && $r['narration'] === 'Sharet'
+            && $r->hasHeader('Authorization', 'Bearer tokenTestabc'));
+
+        $this->webhook('PAYIN', $deposit, 'wrong')->assertStatus(401);
+        $this->assertSame('collecting', $order->fresh()->status);
+
+        $this->webhook('PAYIN', $deposit, 'in-secret')->assertOk();
+        $this->webhook('PAYIN', $deposit, 'in-secret')->assertOk();   // Cloud9 retries: booked once
+        $order = $order->fresh();
+        $this->assertSame('paid', $order->status);
+        // A personal account gets the full amount (19 Dec): KES 100 by M-PESA, KES 100 in the wallet; Sharet pays the 1.50
+        $this->assertSame(10000, $this->orders->walletBalance($jane));
+        $this->assertSame([10000, 0, 10000], [$order->total, $order->fee, $order->amount]);
+        $this->assertSame('+100.00', $order->present($jane)['signed']);
+        $this->assertStringNotContainsString('payment charge', json_encode($order->timeline));
+        $this->assertSame(9850, $this->ledger->account('1160')->fresh()->natural());
+        $this->assertSame(150, (int) $this->ledger->account('5130')->fresh()->natural());
+        $this->ledger->post('test:owner-buffer', 'owner_funding', [\App\Ledger\Ledger::debit($this->ledger->account('1160'), 1000), \App\Ledger\Ledger::credit($this->ledger->account('3100'), 1000)]);   // Sharet's own money covers what it paid
+        // Three references: Sharet's, Cloud9's, and the network's own (the M-PESA receipt)
+        $req = RailRequest::find($order->collect_request_id);
+        $this->assertSame(['68MW27JX', 'NLJ7RT61SV', 'M-PESA'], [$req->provider_reference, $req->receipt, $req->meta['network']]);
+        $this->assertMatchesRegularExpression('/^SH[A-Z0-9]+$/', $order->sharetReference());
+        $this->assertStringNotContainsStringIgnoringCase('cloud9', json_encode($order->timeline).$order->failure);
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()), 'safeguarded money covers what customers are owed');
+    }
+
+    public function test_a_business_wallet_pays_the_money_in_charge_and_sees_only_sharet(): void
+    {
+        $this->route('collect', 'cloud9');
+        $deposit = ['id' => '68MW27JX', 'provider' => 'MPESA-C2B', 'status' => 'SUCCESS', 'amount' => '100.00', 'charge' => '1.50', 'taxes' => '0.00', 'net_amount' => '98.50', 'provider_reference' => 'NLJ7RT61SV'];
+        Http::fake([
+            self::BASE.'payin/deposits/init/' => Http::response(['id' => '68MW27JX', 'status' => 'PENDING']),
+            self::BASE.'payin/deposits/68MW27JX/' => Http::response($deposit),
+        ]);
+        $jane = $this->person();
+        $jane->forceFill(['is_business_wallet' => true])->save();   // businesses still pay money-in charges (19 Dec)
         $order = $this->orders->confirm($this->orders->topUp($jane, '100'));
         $this->assertSame('collecting', $order->status);
 
