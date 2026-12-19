@@ -40,9 +40,22 @@ class HomeRates
         return ['rate' => $rate, 'date' => $row->rate_date, 'today' => $isToday, 'line' => $line];
     }
 
-    /** The rates line: "USD 1 = KES 131.58" (today's), or with $latest the last recorded one, dated. */
-    public static function line(bool $latest = false): ?string
+    /** Local currency by country, for the line shown to people outside Kenya. */
+    public const CURRENCIES = ['UG' => 'UGX', 'TZ' => 'TZS', 'RW' => 'RWF'];
+
+    /**
+     * The rates line: "USD 1 = KES 131.58" (today's), or with $latest the last recorded one, dated. Outside Kenya it says
+     * it is Kenya's rate (19 Dec: someone in Tanzania read "USD 1 = KES 131" as their shilling's rate), as no rate for
+     * their own currency is recorded yet.
+     */
+    public static function line(bool $latest = false, ?User $user = null): ?string
     {
-        return self::usd($latest)['line'] ?? null;
+        $line = self::usd($latest)['line'] ?? null;
+        $code = $user ? self::country($user)[0] : 'KE';
+        if ($line === null || $code === 'KE') {
+            return $line;
+        }
+
+        return 'Kenya rate: '.$line.' · '.(self::CURRENCIES[$code] ?? 'Local').' rates coming soon';
     }
 }

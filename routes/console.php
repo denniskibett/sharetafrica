@@ -76,6 +76,18 @@ Artisan::command('inspire', function () {
         app(\App\Fx\Rates::class)->record('KES/USD', $rate, $today, null, (bool) $this->option('confirm'), "CBK mean USD 1 = KES $kesPerUsd, posted {$cbk['posted']}", 'cbk');
         $this->info("Recorded KES/USD = $rate for $today from CBK (USD 1 = KES $kesPerUsd, posted {$cbk['posted']}).");
     } catch (\App\Fx\FxException $e) {
+        // CBK blocks automated requests (19 Dec). With Cloud9 as the rate source, record Cloud9's mid-rate for the day instead
+        $mid = \App\Fx\Rates::cloud9Mid('KES', 'USD');
+        if ($mid !== null && (! $todays || $todays->source === 'cloud9')) {
+            $kesPerUsd = bcdiv('1', $mid, 4);
+            if (! $todays || bccomp((string) $todays->rate, $mid, \App\Fx\Rates::SCALE) !== 0) {
+                app(\App\Fx\Rates::class)->record('KES/USD', $mid, $today, null, true, "Cloud9 mid USD 1 = KES $kesPerUsd (CBK unreachable: {$e->getMessage()})", 'cloud9');
+            }
+            \Illuminate\Support\Facades\Log::warning('fx:cbk: CBK unreachable, recorded Cloud9\'s mid-rate', ['kes_per_usd' => $kesPerUsd]);
+            $this->info("CBK unreachable; recorded Cloud9's mid-rate USD 1 = KES $kesPerUsd for $today.");
+
+            return 0;
+        }
         \Illuminate\Support\Facades\Log::error('fx:cbk could not record today\'s rate', ['reason' => $e->reason, 'message' => $e->getMessage()]);
         $this->error($e->getMessage());
 

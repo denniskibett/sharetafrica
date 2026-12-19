@@ -39,4 +39,15 @@ class UsdLineTest extends TestCase
             ->assertJsonPath('usd.rate', '131.17')->assertJsonPath('rates', 'USD 1 = KES 131.17');
         $this->getJson('/api/mobile/v1/config')->assertJsonPath('usd.line', 'USD 1 = KES 131.17');
     }
+
+    public function test_someone_outside_kenya_is_told_it_is_kenyas_rate(): void
+    {
+        app(Rates::class)->record('KES/USD', '0.00770');
+        $this->seed(\Database\Seeders\LedgerAccountSeeder::class);
+        User::factory()->create(['phone' => '0712345679', 'country' => 'TZ', 'password' => bcrypt('Secret-pass-1')]);
+        $token = $this->postJson('/api/mobile/v1/auth/login', ['identifier' => '0712345679', 'password' => 'Secret-pass-1', 'device_id' => 'sh-tz-test', 'platform' => 'android'])->assertCreated()->json('token');
+        $this->withHeaders(['Authorization' => "Bearer $token", 'X-Device-Id' => 'sh-tz-test'])->getJson('/api/mobile/v1/me')->assertOk()
+            ->assertJsonPath('country.code', 'TZ')
+            ->assertJsonPath('rates', 'Kenya rate: USD 1 = KES 131.17 · TZS rates coming soon');
+    }
 }

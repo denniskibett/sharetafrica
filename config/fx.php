@@ -27,6 +27,11 @@ return [
     // instead price dollars from Cloud9's live rate plus cloud9_margin_bps (kept as an option, off).
     'base' => env('FX_BASE', 'cbk'),
     'cloud9_margin_bps' => (int) env('FX_CLOUD9_MARGIN_BPS', 50),
+    // On Cloud9's price, in shillings per unit (you decided, 19 Dec): buying a dollar costs Cloud9's price + KES 1.30,
+    // selling one fetches Cloud9's price − KES 2.00. Currencies not listed use cloud9_margin_bps.
+    'cloud9_fixed_kes' => [
+        'USD' => ['buy' => env('FX_CLOUD9_USD_BUY_KES', '1.30'), 'sell' => env('FX_CLOUD9_USD_SELL_KES', '2.00')],
+    ],
     'quote_minutes' => 15,
     // A new day's rate more than this far from yesterday's must be confirmed (typo guard)
     'max_daily_move_pct' => 5,

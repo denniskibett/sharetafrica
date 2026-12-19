@@ -10,6 +10,16 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.30.0 (19 Dec 2026)
+- FX from Cloud9 (FX_BASE=cloud9 on live): a dollar costs Cloud9's price + KES 1.30 and sells for Cloud9's price − KES 2.00
+  (config fx.cloud9_fixed_kes). Dollar payments no longer pause when today's reference rate is missing: it falls back
+  to Cloud9's mid-rate.
+- The CBK website blocks automated requests (307 to nowhere): fx:cbk now records Cloud9's mid-rate for the day instead
+  of failing three times a day.
+- Outside Kenya the Home rate line says "Kenya rate: USD 1 = KES … · TZS rates coming soon" (it read like their own
+  shilling's rate).
+- No database changes: rolling back to v2.29.0 needs no restore (then set FX_BASE back to cbk in .env).
+
 ## v2.29.0 (19 Dec 2026)
 - My businesses: everyone signs up and verifies as a personal account (the lane question is gone from sign-up). "Add a
   business" (Home, Profile, account menu) takes a name and a type and creates the business with its own wallet and
