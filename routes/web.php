@@ -142,6 +142,10 @@ Route::middleware('auth')->group(function () {
     // Profile (overview) and account settings: personal details, verification (KYC tiers), security
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile/verification', [ProfileController::class, 'updateVerification'])->name('profile.verification');
+    Route::get('/payees', [\App\Http\Controllers\PayeeController::class, 'index'])->name('payees.index');
+    Route::post('/payees', [\App\Http\Controllers\PayeeController::class, 'store'])->middleware('throttle:30,1')->name('payees.store');
+    Route::patch('/payees/{id}', [\App\Http\Controllers\PayeeController::class, 'update'])->whereNumber('id')->name('payees.update');
+    Route::delete('/payees/{id}', [\App\Http\Controllers\PayeeController::class, 'destroy'])->whereNumber('id')->name('payees.destroy');
     Route::post('/profile/documents/{type}', [ProfileController::class, 'uploadDocument'])->name('profile.document.upload')->where('type', '[a-z_]+');
     Route::get('/kyc-documents/{user}/{type}', [ProfileController::class, 'document'])->name('profile.document')->where('type', '[a-z_]+');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');

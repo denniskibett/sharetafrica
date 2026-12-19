@@ -83,6 +83,13 @@ Route::prefix('mobile/v1')->name('api.mobile.')->controller(\App\Http\Controller
         Route::get('orders/{uuid}', 'order')->name('order');
         Route::get('account-number', 'accountNumber')->name('account-number');
         Route::get('favourites', 'favourites')->name('favourites');
+        // saved payees (v2.28) and in-app verification (v2.28)
+        Route::get('payees', [\App\Http\Controllers\PayeeController::class, 'index'])->name('payees');
+        Route::post('payees', [\App\Http\Controllers\PayeeController::class, 'store'])->middleware('throttle:30,1,mobile-payees')->name('payees.store');
+        Route::patch('payees/{id}', [\App\Http\Controllers\PayeeController::class, 'update'])->whereNumber('id')->name('payees.update');
+        Route::delete('payees/{id}', [\App\Http\Controllers\PayeeController::class, 'destroy'])->whereNumber('id')->name('payees.destroy');
+        Route::get('kyc', [\App\Http\Controllers\Mobile\KycController::class, 'show'])->name('kyc');
+        Route::post('kyc/documents/{type}', [\App\Http\Controllers\Mobile\KycController::class, 'upload'])->where('type', '[a-z_]+')->middleware('throttle:30,1,mobile-kyc')->name('kyc.upload');
         Route::post('quick-pay', 'quickPay')->middleware('throttle:10,1,mobile-quick-pay')->name('quick-pay');
         Route::post('phone-lock', 'phoneLock')->middleware('throttle:10,1,mobile-phone-lock')->name('phone-lock');
         Route::post('auth/unlock', 'unlock')->middleware('throttle:10,1,mobile-unlock')->name('unlock');

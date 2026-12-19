@@ -51,6 +51,7 @@ class RampOrder extends Model
                 return;
             }
             \App\Support\Funnel::fromOrder($o); // first money in / out, for the onboarding funnel
+            \App\Support\Payees::recordPaid($o);   // a saved payee counts it (times paid, last amount)
             // SMS, receipt email and referral cashback run on the queue once the payment is committed, never inside the
             // request or the rail's callback that finished it (an SMS can take 15 s). One job per status change.
             $id = $o->id;
