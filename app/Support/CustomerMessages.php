@@ -20,6 +20,11 @@ final class CustomerMessages
     {
         $p = $o->present();
         $payerPhone = self::phone($o->payer_phone);
+        // Paid to their own account number: M-PESA often hides who paid, and the money is theirs either way, so the
+        // message goes to the account holder's own phone (19 Dec: such credits went out with no SMS at all)
+        if (($o->destination['via'] ?? null) === 'account_number' && $o->user && ! $o->user->is_business_wallet) {
+            $payerPhone = self::phone($o->user->phone) ?? $payerPhone;
+        }
         // Their name and balance only when the SMS goes to the account holder (not to someone else paying for them)
         $holder = $o->user && $payerPhone && self::phone($o->user->phone) === $payerPhone ? $o->user : null;
         $hi = ($name = SmsText::firstName($holder)) ? "Hi {$name}, " : 'Hi, ';
@@ -35,7 +40,8 @@ final class CustomerMessages
         }
 
         $lines = match ($o->status) {
-            'collecting' => [
+            // paid to their own account number: the money has already arrived, there is no prompt to answer
+            'collecting' => ($o->destination['via'] ?? null) === 'account_number' ? [] : [
                 $hi.'please enter your M-PESA PIN to '.($p['top_up'] ? 'add '.SmsText::kes($o->total).' to your Sharet wallet.' : 'pay '.SmsText::kes($o->total)." to {$to}."),
                 'Ref: '.$o->sharetReference(),
                 "Didn't ask for this? Just ignore the prompt.",
