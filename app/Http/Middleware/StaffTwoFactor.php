@@ -27,8 +27,11 @@ class StaffTwoFactor
         }
         $to = TwoFactor::enabled($user) ? route('two-factor.challenge') : route('two-factor.setup');
         $msg = TwoFactor::enabled($user) ? 'Enter the code from your authenticator app to open staff pages.' : 'Set up two-step sign-in to open staff pages.';
-        $request->session()->put('url.intended', $request->fullUrl());
+        if ($request->expectsJson()) {   // a list or chart loading in the background: say why and where, never become the page to return to
+            return response()->json(['message' => $msg, 'code' => 'two_factor', 'redirect' => $to], 403);
+        }
+        $request->isMethod('GET') && $request->session()->put('url.intended', $request->fullUrl());
 
-        return $request->expectsJson() ? response()->json(['message' => $msg], 403) : redirect()->to($to);
+        return redirect()->to($to);
     }
 }

@@ -62,15 +62,30 @@ class SupportCase extends Model
         return $case;
     }
 
-    /** "00:22" left, or "+00:12 OVER", for open cases. */
+    /** "3h 12m left", "22m left", "Overdue 2h 5m", "Overdue 47 days": readable at a glance, for open cases. */
     public function slaLeft(): ?string
     {
         if (! $this->sla_due_at || $this->status === 'closed') {
             return null;
         }
-        $mins = (int) floor(now()->diffInMinutes($this->sla_due_at, false));
+        $mins = (int) now()->diffInMinutes($this->sla_due_at, false);   // whole minutes, toward zero both ways
+        $abs = abs($mins);
+        $span = match (true) {
+            $abs >= 2 * 24 * 60 => intdiv($abs, 24 * 60).' days',
+            $abs >= 24 * 60 => '1 day',
+            $abs >= 60 => intdiv($abs, 60).'h'.($abs % 60 ? ' '.($abs % 60).'m' : ''),
+            default => max(1, $abs).'m',
+        };
 
-        return ($mins < 0 ? '+' : '').sprintf('%02d:%02d', intdiv(abs($mins), 60), abs($mins) % 60).($mins < 0 ? ' OVER' : '');
+        return $mins < 0 ? 'Overdue '.$span : $span.' left';
+    }
+
+    /** Red once overdue, amber in the last hour, green before. */
+    public function slaTone(): string
+    {
+        $mins = (int) now()->diffInMinutes($this->sla_due_at, false);
+
+        return $mins < 0 ? 'error' : ($mins <= 60 ? 'warning' : 'success');
     }
 
     public function present(): array
@@ -90,7 +105,7 @@ class SupportCase extends Model
             'summary' => $this->summary,
             'channel' => ucfirst($this->channel),
             'sla' => $this->slaLeft() ?? '—',
-            'sla_pill' => $this->status === 'closed' ? null : Table::pill($this->slaLeft() ?? '—', $over ? 'error' : 'neutral'),
+            'sla_pill' => $this->status === 'closed' ? null : Table::pill($this->slaLeft() ?? '—', $this->sla_due_at ? $this->slaTone() : 'neutral'),
             'owner' => $this->owner?->name ?? 'Unassigned',
             'pill' => Table::pill($label, $tone),
             'order' => $o ? ['ref' => $o->reference(), 'amount' => Money::format($o->total), 'state' => $o->statusLabel()[0], 'title' => $o->present()['title']] : null,

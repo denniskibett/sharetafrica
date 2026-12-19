@@ -67,20 +67,25 @@
     @if ($funnel['signups'])
       <ol class="flex flex-col gap-3">
         @foreach ($funnel['steps'] as $s)
+          @if ($s['side'] && ! ($sideShown ?? false))
+            @php($sideShown = true)
+            <li class="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Side steps</li>
+          @endif
           <li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr_13rem]">
             <span class="min-w-0"><span class="block truncate font-medium text-gray-900 dark:text-white">{{ $s['label'] }}</span><span class="block truncate text-xs text-gray-500 dark:text-gray-400">{{ $s['hint'] }}</span></span>
             <span class="relative h-8 overflow-hidden rounded-lg bg-gray-100 dark:bg-white/5" role="img" aria-label="{{ $s['of_signups'] }}% of sign-ups">
-              <span class="absolute inset-y-0 left-0 rounded-lg {{ $s['step'] === 'app_signed_in' ? 'bg-[#2F6BFF]/70' : 'bg-[#D4FF3D]' }}" style="width: {{ max($s['of_signups'], $s['people'] ? 2 : 0) }}%"></span>
+              <span class="absolute inset-y-0 left-0 rounded-lg {{ $s['side'] ? 'bg-[#2F6BFF]/70' : 'bg-[#D4FF3D]' }}" style="width: {{ max($s['of_signups'], $s['people'] ? 2 : 0) }}%"></span>
               <span class="tabular-nums absolute inset-y-0 left-3 flex items-center text-[13px] text-[#0A0A0C]">{{ number_format($s['people']) }}</span>
             </span>
             <span class="tabular-nums text-right text-xs text-gray-500 dark:text-gray-400">
               {{ $s['of_signups'] }}% of sign-ups
-              @if ($s['step'] !== 'signed_up')<span class="block">{{ $s['of_previous'] }}% of the step before{{ $s['median'] ? ' · '.$s['median'] : '' }}</span>@endif
+              @if ($s['of_previous'] !== null && $s['step'] !== 'signed_up')<span class="block">{{ $s['of_previous'] }}% of the step before{{ $s['median'] ? ' · '.$s['median'] : '' }}</span>
+              @elseif ($s['side'])<span class="block">Optional, any order{{ $s['median'] ? ' · '.$s['median'] : '' }}</span>@endif
             </span>
           </li>
         @endforeach
       </ol>
-      <p class="mt-4 text-xs text-gray-500 dark:text-gray-400">Times are the median from sign-up. "Used the app" is a side step (blue) and is not counted in the step-before figures. Accounts from before 23 Nov 2026 were filled in from their records, so their times are left out.</p>
+      <p class="mt-4 text-xs text-gray-500 dark:text-gray-400">Times are the median from sign-up. The path counts someone at a step once they reach it or any later one. Side steps (blue) are optional and taken in any order, so they show a share of sign-ups only. Accounts from before 23 Nov 2026 were filled in from their records, so their times are left out.</p>
     @else
       <p class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">No sign-ups in this range yet.</p>
     @endif

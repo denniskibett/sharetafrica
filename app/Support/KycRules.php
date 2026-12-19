@@ -53,6 +53,20 @@ final class KycRules
 
     // ---------------------------------------------------------------- waiting for staff
 
+    /** When this person sent their verification (what staff are waiting on), never the last time the row changed. */
+    public static function submittedAt(User $u): ?Carbon
+    {
+        $at = Kyc::data($u)['review']['at'] ?? null;
+
+        return $at ? Carbon::parse($at) : ($u->kyc_submitted_at ? Carbon::parse($u->kyc_submitted_at) : $u->updated_at);
+    }
+
+    /** "4 days", "3 weeks": how long something has waited, the one wording for every staff page. */
+    public static function waited(?Carbon $since): string
+    {
+        return $since ? $since->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, false, 1) : '';
+    }
+
     /**
      * Cases waiting for staff longer than the deadline: [['kind', 'name', 'since' (Carbon), 'url'], …], oldest first.
      */
@@ -60,9 +74,7 @@ final class KycRules
     {
         $cut = now()->subHours($hours ?? (int) config('kyc.overdue_hours'));
         $people = User::where('kyc_review', 'pending')->get()->map(function (User $u) {
-            $at = Kyc::data($u)['review']['at'] ?? null;
-
-            return ['kind' => 'Personal verification', 'id' => 'u'.$u->id, 'name' => $u->name, 'since' => $at ? Carbon::parse($at) : $u->updated_at,
+            return ['kind' => 'Personal verification', 'id' => 'u'.$u->id, 'name' => $u->name, 'since' => self::submittedAt($u),
                 'url' => route('users.show', $u).'#verification'];
         });
         $businesses = Company::whereNull('verified_at')->get()->flatMap(function (Company $c) {

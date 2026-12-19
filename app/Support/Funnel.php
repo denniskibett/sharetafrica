@@ -14,16 +14,20 @@ use Illuminate\Support\Facades\DB;
 class Funnel
 {
     /** In order. Label, and what reaching it means. */
+    /** The path, in order (each needs the one before), then the side steps people take in any order. */
     public const STEPS = [
         'signed_up' => ['Signed up', 'Created an account'],
-        'email_verified' => ['Email confirmed', 'Entered the emailed code'],
-        'pin_set' => ['PIN set', 'Chose a Sharet PIN'],
         'id_submitted' => ['ID sent', 'Sent their ID and selfie'],
         'verified' => ['Verified', 'Approved to transact'],
-        'app_signed_in' => ['Used the app', 'Signed in on the Android app'],
         'first_money_in' => ['Added money', 'First top-up landed in the wallet'],
         'first_money_out' => ['First payment', 'First send, bill or withdrawal went through'],
+        'email_verified' => ['Email confirmed', 'Entered the emailed code'],
+        'pin_set' => ['PIN set', 'Chose a Sharet PIN'],
+        'app_signed_in' => ['Used the app', 'Signed in on the Android app'],
     ];
+
+    /** Optional, any order (19 Dec: only 5 of 49 had confirmed their email, yet 35 had sent their ID): shown as a share of sign-ups only. */
+    public const SIDE = ['email_verified', 'pin_set', 'app_signed_in'];
 
     public static function hit(User|int|null $user, string $step, ?string $channel = null): void
     {
@@ -122,23 +126,31 @@ class Funnel
         $total = $cohort->count();
         $prev = $total;
         $rows = [];
+        $path = array_values(array_diff(array_keys(self::STEPS), self::SIDE));
         foreach (self::STEPS as $key => [$label, $hint]) {
             $hits = $events[$key] ?? collect();
-            $n = $key === 'signed_up' ? $total : $hits->count();
+            $side = in_array($key, self::SIDE, true);
+            // on the path, someone who reached a later step has passed this one too (a payment means they were verified),
+            // so a step never shows more people than the one before it
+            $later = $side ? [$key] : array_slice($path, array_search($key, $path, true));
+            $n = $key === 'signed_up' ? $total
+                : ($side ? $hits->pluck('user_id')->unique()->count()
+                    : collect($later)->flatMap(fn ($s) => ($events[$s] ?? collect())->pluck('user_id'))->unique()->count());
             $hours = $hits->where('backfilled', false)->map(fn ($e) => (strtotime($e->created_at) - strtotime($cohort[$e->user_id])) / 3600)
                 ->filter(fn ($h) => $h >= 0)->sort()->values();
             $rows[] = [
                 'step' => $key, 'label' => $label, 'hint' => $hint, 'people' => $n,
                 'of_signups' => $total ? (int) round($n / $total * 100) : 0,
-                'of_previous' => $prev ? (int) round($n / $prev * 100) : 0,
+                'of_previous' => $side ? null : ($prev ? min(100, (int) round($n / $prev * 100)) : 0),
+                'side' => $side,
                 'median' => $key === 'signed_up' || $hours->isEmpty() ? null : self::span($hours[intdiv($hours->count(), 2)]),
                 'app' => $hits->where('channel', 'app')->count(),
             ];
-            if ($key !== 'app_signed_in') {
-                $prev = $n; // the app is a side step: the next step compares with the one before it
+            if (! $side) {
+                $prev = $n;
             }
         }
-        $drop = collect($rows)->slice(1)->reject(fn ($r) => $r['step'] === 'app_signed_in')->sortBy('of_previous')->first();
+        $drop = collect($rows)->slice(1)->reject(fn ($r) => $r['side'])->sortBy('of_previous')->first();
 
         return ['signups' => $total, 'steps' => $rows, 'biggest_drop' => $total ? $drop : null];
     }

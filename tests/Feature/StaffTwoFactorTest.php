@@ -93,4 +93,16 @@ class StaffTwoFactorTest extends TestCase
         $this->actingAs($boss)->post("/users/{$other->id}/two-factor/reset")->assertRedirect();
         $this->assertFalse(TwoFactor::enabled($other->fresh()));
     }
+
+    public function test_a_list_loading_in_the_background_says_why_and_never_becomes_the_page_to_return_to(): void
+    {
+        $u = $this->staff();
+        $u->forceFill(['two_factor_secret' => encrypt(TwoFactor::newSecret()), 'two_factor_confirmed_at' => now()])->save();
+        $this->actingAs($u)->get('/dashboard');
+        $this->getJson('/users?per_page=10')->assertForbidden()
+            ->assertJsonPath('code', 'two_factor')->assertJsonPath('redirect', route('two-factor.challenge'));
+        $this->assertNotSame(url('/users?per_page=10'), session('url.intended'));   // passing the code later lands on a page, not on raw data
+        $this->get('/users')->assertRedirect(route('two-factor.challenge'));
+        $this->assertSame(url('/users'), session('url.intended'));
+    }
 }
