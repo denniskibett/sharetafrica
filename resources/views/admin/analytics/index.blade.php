@@ -68,7 +68,7 @@
       <ol class="flex flex-col gap-3">
         @foreach ($funnel['steps'] as $s)
           @if ($s['side'] && ! ($sideShown ?? false))
-            @php($sideShown = true)
+            @php $sideShown = true; @endphp
             <li class="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Side steps</li>
           @endif
           <li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr_13rem]">
