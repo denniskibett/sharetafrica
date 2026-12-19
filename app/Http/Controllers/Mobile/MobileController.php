@@ -43,7 +43,14 @@ class MobileController extends Controller
             'test_mode' => config('rails.default') === 'simulator',
             // banks a payment can go to (through the bank's M-PESA paybill): key => name
             'banks' => config('pricing.banks'),
-            'android' => ($a = \App\Support\AndroidRelease::latest()) ? ['version' => $a['version'], 'build' => $a['build'] ?? null, 'url' => route('app.android')] : null,
+            // the files' fingerprints too (19 Dec): the app checks its download, so a damaged or leftover file says so
+            // and is fetched again, instead of Android's "problem parsing the package"
+            'android' => ($a = \App\Support\AndroidRelease::latest()) ? array_filter([
+                'version' => $a['version'], 'build' => $a['build'] ?? null, 'url' => route('app.android'),
+                'sha256' => $a['files']['arm64']['sha256'] ?? null,
+                'file_armv7' => isset($a['files']['armv7']) ? route('app.android').'/armv7' : null,
+                'sha256_armv7' => $a['files']['armv7']['sha256'] ?? null,
+            ], fn ($v) => $v !== null) : null,
         ]);
     }
 

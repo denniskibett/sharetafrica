@@ -10,6 +10,10 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.30.1 (19 Dec 2026)
+- The app's update notice carries each APK's sha256 (and the 32-bit file), so the app checks what it downloaded and
+  fetches a damaged or leftover file again instead of Android's "problem parsing the package". No database changes.
+
 ## v2.30.0 (19 Dec 2026)
 - FX from Cloud9 (FX_BASE=cloud9 on live): a dollar costs Cloud9's price + KES 1.30 and sells for Cloud9's price − KES 2.00
   (config fx.cloud9_fixed_kes). Dollar payments no longer pause when today's reference rate is missing: it falls back
