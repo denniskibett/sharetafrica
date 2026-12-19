@@ -123,4 +123,32 @@ class PersonalCloud9Test extends TestCase
         Integration::where('provider', 'cloud9')->delete();
         $this->get('/dashboard')->assertOk()->assertDontSee('My account number')->assertDontSee('Debit or credit card');
     }
+
+    public function test_a_paybill_payment_with_a_hidden_number_is_still_credited_and_a_missed_one_can_be_replayed(): void
+    {
+        $juma = $this->person();
+        $juma->forceFill(['cloud9_account' => 482916])->save();
+        $hash = '4279580428acacbc9e84813cb32a82e0d91449e7fb9100bbd0152c3595a04fac';   // M-PESA hides the payer on paybill payments
+        $deposit = ['id' => 'DEPH1', 'status' => 'SUCCESS', 'provider' => 'MPESA-C2B', 'amount' => '900.00', 'charge' => '0.00', 'taxes' => '0.00', 'net_amount' => '900.00',
+            'phone_number' => $hash, 'narration' => 'Deposit via M-Pesa Paybill 400000 by JUMA None None', 'provider_reference' => 'SHTEST0001', 'reference' => '482916',
+            'paybill_account' => ['account_id' => 'X', 'account' => 482916, 'label' => 'Juma Otieno', 'reference' => $juma->sharet_id]];
+        Http::fake([self::BASE.'payin/deposits/DEPH1/' => Http::response($deposit)]);
+
+        // 18 Dec: the callback crashed here (a 64-character "phone" in a 16-character column), so nothing was credited.
+        // Replaying it from the command credits it once
+        $this->artisan('cloud9:credit-deposit', ['deposit' => ['DEPH1'], '--dry-run' => true])->expectsOutputToContain('would credit Juma Otieno')->assertSuccessful();
+        $this->assertSame(0, RampOrder::count());
+        $this->artisan('cloud9:credit-deposit', ['deposit' => ['DEPH1']])->expectsOutputToContain('credited to Juma Otieno')->assertSuccessful();
+        $this->postJson('/rails/cloud9/callback', ['event_type' => 'PAYIN'] + $deposit, ['X-Cloud9-Callback-Secret' => 'in-secret'])->assertOk();   // Cloud9 retries: still once
+        $this->artisan('cloud9:credit-deposit', ['deposit' => ['DEPH1']])->expectsOutputToContain('already booked')->assertSuccessful();
+
+        $order = RampOrder::where('user_id', $juma->id)->sole();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame('', $order->payer_phone);
+        $this->assertSame($hash, $order->destination['payer_hash']);
+        $this->assertGreaterThan(0, $this->orders->walletBalance($juma));
+        $this->assertTrue(Invariants::passed(app(Invariants::class)->run()));
+        $this->assertSame('254712345678', \App\Ramp\RampOrders::payerPhone('0712345678'));
+        $this->assertSame('', \App\Ramp\RampOrders::payerPhone($hash));
+    }
 }

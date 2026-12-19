@@ -192,10 +192,14 @@ class Cloud9GoLiveTest extends TestCase
         $admin->assignRole('super_admin');
         $this->actingAs($admin)->withSession(['auth.password_confirmed_at' => time()]);
         $this->artisan('cloud9:watch');
-        $this->get('/admin/rails')->assertOk()->assertSee('Record money put into Cloud9')->assertSee('9P45PP4B')->assertSee('value="20000.00"', false);
+        // the gap is never filled in for you, and recording while there is one needs "this is Sharet's own money, not a customer's"
+        $this->get('/admin/rails')->assertOk()->assertSee('Record money put into Cloud9')->assertSee('9P45PP4B')
+            ->assertDontSee('value="20000.00"', false)->assertSee('not a customer');
+        $this->post('/admin/rails/fund', ['amount' => '20000', 'note' => 'From my Cloud9 wallet'])->assertSessionHasErrors('own_money');
+        $this->assertSame(0, app(Ledger::class)->account('1160')->fresh()->natural());
 
-        $this->post('/admin/rails/fund', ['amount' => '25000', 'note' => 'From my Cloud9 wallet'])->assertSessionHasErrors('amount');
-        $this->post('/admin/rails/fund', ['amount' => '20000', 'note' => 'From my Cloud9 wallet'])->assertSessionHasNoErrors();
+        $this->post('/admin/rails/fund', ['amount' => '25000', 'note' => 'From my Cloud9 wallet', 'own_money' => '1'])->assertSessionHasErrors('amount');
+        $this->post('/admin/rails/fund', ['amount' => '20000', 'note' => 'From my Cloud9 wallet', 'own_money' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(2_000_000, app(Ledger::class)->account('1160')->fresh()->natural());
         $this->assertSame(0, \Cache::get('cloud9:watch')['gap']);
     }

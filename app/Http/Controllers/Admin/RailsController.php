@@ -99,6 +99,11 @@ class RailsController extends Controller
     public function fund(Request $request)
     {
         $data = $request->validate(['amount' => 'required|numeric|min:1|max:100000000', 'note' => 'required|string|max:200']);
+        // money on Cloud9 the books don't have may be a customer's (an unbooked payment), never record it as ours unchecked
+        $watch = \Illuminate\Support\Facades\Cache::get(\App\Console\Commands\Cloud9Watch::CACHE);
+        if (($watch['gap'] ?? 0) > 0 && ! $request->boolean('own_money')) {
+            throw ValidationException::withMessages(['own_money' => 'Check that this is Sharet\'s own money, not a customer\'s payment, first.']);
+        }
         $code = \Illuminate\Support\Facades\Artisan::call('ledger:fund', ['account' => '1160', 'amount' => (string) $data['amount'],
             '--note' => strip_tags($data['note']).' (recorded by '.$request->user()->name.')', '--by' => $request->user()->id]);
         $out = trim(\Illuminate\Support\Facades\Artisan::output());
