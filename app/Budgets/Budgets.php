@@ -139,9 +139,19 @@ final class Budgets
 
         return ['available' => Money::format($balance), 'available_cents' => $balance,
             'savings' => $pot > 0 ? Money::format($pot) : null, 'savings_cents' => $pot, 'savings_line' => $pot > 0 ? '+ KES '.number_format($pot / 100, $pot % 100 ? 2 : 0).' in Savings' : null,
-            'rings' => array_map(fn ($b) => ['kind' => $b['kind'], 'name' => $b['name'], 'percent' => $b['percent'], 'state' => $b['state']], $o['budgets']),
+            'month_label' => $o['month_label'], 'days_left' => $o['days_left'],
+            'rings' => array_map(fn ($b) => ['kind' => $b['kind'], 'name' => $b['name'], 'percent' => $b['percent'], 'state' => $b['state'],
+                'set' => $b['amount_cents'] > 0,
+                'line' => $b['amount_cents'] <= 0 ? 'Set' : ($b['kind'] === 'savings' ? 'KES '.self::short($b['saved_this_month']).' saved'
+                    : ($b['over_by'] ? 'KES '.self::short($b['over_by']).' over' : 'KES '.self::short($b['remaining']).' left'))], $o['budgets']),
             'next_scheduled' => $next ? ['id' => $next['id'], 'payee' => $next['payee'], 'amount' => $next['amount'], 'date' => $next['next_date'], 'days_until' => $next['days_until'],
                 'mode' => $next['mode'], 'text' => $next['payee'].' '.($next['days_until'] === 0 ? 'today' : ($next['days_until'] === 1 ? 'tomorrow' : 'in '.$next['days_until'].' days'))] : null];
+    }
+
+    /** "12,500.00" → "12,500"; keeps cents only when there are some. */
+    private static function short(string $formatted): string
+    {
+        return str_ends_with($formatted, '.00') ? substr($formatted, 0, -3) : $formatted;
     }
 
     public static function update(User $user, string $kind, array $in): Budget

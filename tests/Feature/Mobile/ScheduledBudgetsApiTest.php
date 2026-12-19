@@ -106,7 +106,8 @@ class ScheduledBudgetsApiTest extends TestCase
         // the app's balance excludes the pot, and Home's summary shows it under the balance
         $this->assertSame('47,500.00', $this->getJson('/api/mobile/v1/me', $this->h)->json('wallet.balance'));
         $this->getJson('/api/mobile/v1/budgets/summary', $this->h)->assertOk()->assertJsonPath('available', '47,500.00')->assertJsonPath('savings', '2,500.00')
-            ->assertJsonPath('savings_line', '+ KES 2,500 in Savings')->assertJsonCount(4, 'rings')->assertJsonPath('next_scheduled', null);
+            ->assertJsonPath('savings_line', '+ KES 2,500 in Savings')->assertJsonCount(4, 'rings')->assertJsonPath('next_scheduled', null)
+            ->assertJsonStructure(['month_label', 'days_left', 'rings' => [['kind', 'name', 'percent', 'state', 'set', 'line']]]);
     }
 
     public function test_tags_default_from_the_payee_can_be_chosen_and_retagged_with_always(): void
