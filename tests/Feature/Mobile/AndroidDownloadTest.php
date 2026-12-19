@@ -33,8 +33,8 @@ class AndroidDownloadTest extends TestCase
             File::put("$this->dir/sharet-1.2.0-$abi.apk", "apk-$abi");
         }
         File::put("$this->dir/android.json", json_encode(['version' => '1.2.0', 'build' => 3, 'files' => [
-            'arm64' => ['file' => 'sharet-1.2.0-arm64.apk', 'size' => 19_000_000],
-            'armv7' => ['file' => 'sharet-1.2.0-armv7.apk', 'size' => 16_000_000],
+            'arm64' => ['file' => 'sharet-1.2.0-arm64.apk', 'size' => 19_000_000, 'sha256' => hash('sha256', 'apk-arm64')],
+            'armv7' => ['file' => 'sharet-1.2.0-armv7.apk', 'size' => 16_000_000, 'sha256' => hash('sha256', 'apk-armv7')],
         ]]));
     }
 
@@ -58,7 +58,10 @@ class AndroidDownloadTest extends TestCase
         // Testing only (owner, 7 Nov): offered on the Developers page, never on the home page
         $this->get('/')->assertDontSee('/app/android');
         $this->get('/developers')->assertOk()->assertSee('FOR TESTING ONLY')->assertSee('Android test build')->assertSee(route('app.android'))->assertSee(route('app.android', 'armv7'));
-        $this->getJson('/api/mobile/v1/config')->assertJsonPath('android.version', '1.2.0')->assertJsonPath('android.build', 3);
+        $this->getJson('/api/mobile/v1/config')->assertJsonPath('android.version', '1.2.0')->assertJsonPath('android.build', 3)
+            // the app checks what it downloaded against these (a damaged or leftover file is fetched again)
+            ->assertJsonPath('android.sha256', hash('sha256', 'apk-arm64'))->assertJsonPath('android.sha256_armv7', hash('sha256', 'apk-armv7'))
+            ->assertJsonPath('android.file_armv7', route('app.android').'/armv7');
     }
 
     public function test_only_known_phone_types_and_files_from_android_json_are_served(): void
