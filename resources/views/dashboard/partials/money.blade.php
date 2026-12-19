@@ -322,7 +322,11 @@
         const q = new URLSearchParams(location.search), panel = q.get('panel');
         if (!['send', 'receive', 'withdraw'].includes(panel)) return;
         history.replaceState(null, '', location.pathname); // Back then returns to the plain dashboard
-        setTimeout(() => sharet.panel('money', { mode: panel, to: q.get('to') }));
+        // a Remind-me link (v2.32): ?panel=send&type=paybill&paybill=…&account=…&amount=… opens the payment filled in
+        const type = q.get('type'), dest = {};
+        ['phone', 'paybill', 'till', 'account', 'bank'].forEach((k) => q.get(k) && (dest[k] = q.get(k)));
+        const payload = type && type !== 'sharet' ? { mode: panel, type, dest } : { mode: panel, to: q.get('to') || (q.get('handle') ? '@' + q.get('handle') : null) };
+        setTimeout(() => { sharet.panel('money', payload); if (q.get('amount')) setTimeout(() => { this.form.amount = q.get('amount'); }, 50); });
       },
       start(p) {
         clearTimeout(this.timer); this.quote = null; this.order = null; this.errors = {}; this.form = blank();

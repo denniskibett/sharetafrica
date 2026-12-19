@@ -79,6 +79,29 @@
   @endif
 
   @unless ($business)
+  {{-- Budgets and the next bill (v2.32): four rings that open Budgets, the Savings pot, and the next scheduled payment --}}
+  <section x-data="{ s: null, async init() { try { this.s = await (await fetch('{{ route('budgets.summary') }}', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })).json(); } catch (e) {} } }"
+           x-show="s" x-cloak class="grid gap-5 md:grid-cols-2" aria-label="Budgets and next bill">
+    <a href="{{ route('budgets.page') }}" class="flex flex-col gap-3 rounded-[20px] border border-app-line bg-app-panel p-5 hover:bg-app-tile">
+      <span class="flex items-center justify-between"><span class="text-base font-semibold">Budgets</span><span class="text-xs text-app-muted" x-text="s?.savings_line || 'Open Budgets ›'"></span></span>
+      <span class="flex justify-around">
+        <template x-for="r in (s?.rings || [])" :key="r.kind">
+          <span class="flex flex-col items-center gap-1 text-xs text-app-muted">
+            <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-opacity=".15" stroke-width="6"/>
+              <circle cx="24" cy="24" r="19" fill="none" stroke-width="6" stroke-linecap="round" transform="rotate(-90 24 24)" stroke-dasharray="119.4"
+                      :stroke-dashoffset="119.4 - Math.min(100, r.percent || 0) * 1.194" :stroke="r.kind === 'savings' ? '#4D6B00' : (r.state === 'red' ? '#C82828' : (r.state === 'amber' ? '#D97706' : 'currentColor'))"/></svg>
+            <span x-text="r.name"></span><span class="sr-only" x-text="(r.percent || 0) + '%'"></span>
+          </span>
+        </template>
+      </span>
+    </a>
+    <a href="{{ route('scheduled.page') }}" class="flex items-center gap-3 rounded-[20px] border border-app-line bg-app-panel p-5 hover:bg-app-tile">
+      <span class="min-w-0 flex-1"><span class="block text-xs text-app-muted">Next bill</span>
+        <span class="block truncate font-semibold" x-text="s?.next_scheduled ? s.next_scheduled.text : 'Nothing scheduled. Set up a regular payment ›'"></span></span>
+      <span class="shrink-0 font-semibold tabular-nums" x-show="s?.next_scheduled" x-text="'KES ' + (s?.next_scheduled?.amount || '')"></span>
+    </a>
+  </section>
+
   {{-- Pay again: saved payees, pinned first (GET /payees); until there are some, the people paid recently --}}
   <section x-show="payees.length || stats.recent?.length" x-cloak aria-labelledby="pay-again">
     <h2 id="pay-again" class="mb-3 text-base font-semibold">Pay again</h2>
