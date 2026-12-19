@@ -188,10 +188,18 @@
             <p class="font-semibold text-gray-900 dark:text-white">Record money put into Cloud9</p>
             <p class="text-xs text-gray-500">After you send money to Sharet's Cloud9 wallet{{ ! empty($watch['wallet_id']) ? ' ('.$watch['wallet_id'].')' : '' }}, from your own Cloud9 wallet or by M-PESA, record it here so payouts can use it. Never more than Cloud9 holds.</p>
             <div class="flex flex-wrap gap-2">
-              <input name="amount" type="number" step="0.01" min="1" required placeholder="Amount (KES)" value="{{ old('amount', ($watch['gap'] ?? 0) > 0 ? number_format($watch['gap'] / 100, 2, '.', '') : '') }}" class="h-10 w-40 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+              <input name="amount" type="number" step="0.01" min="1" required placeholder="Amount (KES)" value="{{ old('amount') }}" class="h-10 w-40 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
               <input name="note" type="text" required maxlength="200" placeholder="From my Cloud9 wallet, ref …" value="{{ old('note') }}" class="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
               <button class="{{ $dark }}"><x-heroicon-o-lock-closed class="h-4 w-4" /> Record</button>
             </div>
+            @if (($watch['gap'] ?? 0) > 0)
+              {{-- 18 Dec: the gap was a customer's KES 900 that never reached their wallet. Recording it here would have made it Sharet's float. --}}
+              <label class="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+                <input type="checkbox" name="own_money" value="1" required class="mt-0.5">
+                <span>Cloud9 holds KES {{ \App\Ledger\Money::format($watch['gap']) }} more than the books. That can be a customer's payment that never reached their wallet. I checked: what I'm recording is Sharet's own money, not a customer's payment.</span>
+              </label>
+              @error('own_money')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+            @endif
             @error('amount')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
           </form>
         </div>

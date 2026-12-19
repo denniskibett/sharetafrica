@@ -106,7 +106,7 @@ final class MoneyIn
                 $this->ledger->post($key, 'unmatched_placed', [Ledger::debit($suspense, $d->amount), Ledger::credit($this->ledger->account('2100', $customer), $d->amount)], ['memo' => $memo]);
                 RampOrder::create([
                     'uuid' => (string) Str::uuid(), 'user_id' => $customer->id, 'rail' => $d->rail, 'destination_type' => 'wallet',
-                    'destination' => ['wallet' => 'Sharet wallet', 'via' => 'paybill', 'from' => $d->payer], 'payer_phone' => (string) $d->payer, 'funding' => 'mpesa',
+                    'destination' => ['wallet' => 'Sharet wallet', 'via' => 'paybill', 'from' => mb_substr((string) $d->payer, 0, 80)], 'payer_phone' => RampOrders::payerPhone($d->payer), 'funding' => 'mpesa',
                     'amount' => $d->amount, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => $d->amount, 'currency' => config('ledger.currency'),
                     'status' => 'paid', 'quote_expires_at' => now(),
                     'timeline' => [['at' => now()->toIso8601String(), 'text' => 'Paid to Sharet from M-PESA'.($d->receipt ? ' · M-PESA '.$d->receipt : '').' · added to your wallet']],

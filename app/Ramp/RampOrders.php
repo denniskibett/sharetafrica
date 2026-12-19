@@ -232,6 +232,18 @@ class RampOrders
      * Money paid to a person's own account number from the M-PESA menu (a Cloud9 paybill deposit we did not ask for).
      * Booked as a top-up: the customer pays the payment charge. Idempotent by the deposit id.
      */
+    /**
+     * The payer's number for payer_phone (16 characters): a real phone as 2547…, or '' when M-PESA hides it. Paybill
+     * payments arrive with the number as a 64-character hash (18 Dec: that crashed the credit and left KES 900 unbooked).
+     */
+    public static function payerPhone(?string $raw): string
+    {
+        $d = preg_replace('/\D/', '', (string) $raw);
+        $d = preg_replace('/^0(?=[17]\d{8}$)/', '254', $d);
+
+        return preg_match('/^2547\d{8}$|^2541\d{8}$/', $d) && strlen((string) $raw) <= 16 ? $d : '';
+    }
+
     public function creditPaybill(User $user, array $deposit, RailResult $result, string $rail = 'cloud9', string $how = 'Paid to your account number from M-PESA'): ?RampOrder
     {
         $id = (string) ($deposit['id'] ?? '');
@@ -243,11 +255,13 @@ class RampOrders
                 return null;
             }
             $cents = (int) round(((float) ($deposit['amount'] ?? 0)) * 100);
-            $from = trim((string) ($deposit['narration'] ?? '')) ?: (string) ($deposit['phone_number'] ?? 'M-PESA');
+            $from = trim((string) ($deposit['narration'] ?? '')) ?: 'M-PESA';
+            $payer = self::payerPhone($deposit['phone_number'] ?? null);
             $o = RampOrder::create([
                 'uuid' => (string) Str::uuid(), 'user_id' => $user->id, 'rail' => $rail, 'destination_type' => 'wallet',
-                'destination' => ['wallet' => 'Sharet wallet', 'via' => 'account_number', 'from' => mb_substr($from, 0, 80)],
-                'payer_phone' => (string) ($deposit['phone_number'] ?? ''), 'funding' => 'mpesa',
+                'destination' => ['wallet' => 'Sharet wallet', 'via' => 'account_number', 'from' => mb_substr($from, 0, 80)]
+                    + ($payer === '' && filled($deposit['phone_number'] ?? null) ? ['payer_hash' => mb_substr((string) $deposit['phone_number'], 0, 64)] : []),
+                'payer_phone' => $payer, 'funding' => 'mpesa',
                 'amount' => $cents, 'fee' => 0, 'excise' => 0, 'rounding' => 0, 'total' => $cents, 'currency' => config('ledger.currency'),
                 'status' => 'collecting', 'quote_expires_at' => now(),
                 'timeline' => [$this->event($how.' · '.mb_substr($from, 0, 80))],
