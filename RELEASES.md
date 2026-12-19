@@ -10,11 +10,17 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
-## v2.27.0 (in progress)
+## v2.27.0 (19 Dec 2026)
 - Versioned deploys: `VERSION`, this file, git tags, `--rollback-to <tag>`, and `releases/VERSIONS.log` on the
   server. The code shipped is a frozen copy of the commit, never the working folder.
 - Card money pays Sharet's 0.5% when it leaves (personal card top-ups land in full). Adds `users.card_funded`
   (rolling back past this is safe: older code ignores the column).
+- Add money: renamed from "Receive money"; "M-PESA menu or your bank app" with steps for both; card top-ups hidden
+  and refused until Integrations › Cloud9 › Card top-ups is On (Cloud9 has not enabled cards on the live account).
+- Admin person page reads the ledger (balance and every payment, @name transfers included).
+- Customer app: the balance shows at once (no count-up through passing amounts), "This month" fits a phone, failed
+  payments show grey with no + or − and their state.
+- Rolling back to v2.26.0 is safe without a database restore.
 
 ## v2.26.0 (19 Dec 2026, baseline)
 Everything live on 19 Dec 2026 12:26: free personal top-ups on every rail (businesses still pay), the Cloud9
