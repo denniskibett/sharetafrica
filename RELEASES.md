@@ -11,6 +11,8 @@ back; the database stays as it is (migrations only add, so older code runs on it
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
 ## v2.33.0 (21 Dec 2026)
+- Home budget rings say what they mean: `budgets/summary` adds `month_label`, `days_left`, and per ring `set` and a
+  short `line` ("KES 6,500 left", "KES 200 over", "KES 1,000 saved", or "Set" when no limit). App 1.8.1 shows them.
 - Tag payments to a business so funds are never mixed: every outgoing payment is FOR Personal or one of the payer's
   businesses (`for_company_id`). Chosen at quote (web money panel "For" selector above Pay/Continue; app `for`), else the
   payee's "Usually for", else the last choice for that destination, else Personal. Re-tag from Activity (with "always"),
