@@ -228,13 +228,46 @@ class Kyc
         }
 
         $old && $old !== $path && Storage::disk('local')->delete($old);
-        $kyc['documents'][$type] = ['path' => $path, 'uploaded_at' => now()->toIso8601String()];
+        $oldOriginal = $kyc['documents'][$type]['original'] ?? null;
+        $oldOriginal && Storage::disk('local')->delete($oldOriginal);
+        $original = (self::DOCUMENTS[$type][2] ?? null) !== 'signature' ? self::upright($path) : null;
+        $kyc['documents'][$type] = array_filter(['path' => $path, 'uploaded_at' => now()->toIso8601String(), 'original' => $original]);
         if (in_array($type, ['id_front', 'id_back'], true)) {
             $kyc = self::readId($kyc, $type, Storage::disk('local')->path($path));
         }
         self::save($user, $kyc);
 
         return $path;
+    }
+
+    /**
+     * Turn a phone photo upright (19 Dec: IDs were stored sideways, so the reader could not read them). Phones save the
+     * picture as shot and only tag the turn (EXIF Orientation); this applies the turn, saves a clean JPEG in its place
+     * (which also drops EXIF, GPS included) and keeps the untouched original beside it. Returns the original's path, or
+     * null when nothing needed doing. Never edits the picture otherwise.
+     */
+    public static function upright(string $path): ?string
+    {
+        try {
+            $full = Storage::disk('local')->path($path);
+            $exif = function_exists('exif_read_data') ? @exif_read_data($full) : false;
+            $turn = [3 => 180, 6 => -90, 8 => 90][(int) ($exif['Orientation'] ?? 1)] ?? 0;
+            if (! $turn || ! ($img = @imagecreatefromstring((string) file_get_contents($full)))) {
+                return null;
+            }
+            $original = preg_replace('/(\.[a-z]+)$/i', '-original$1', $path);
+            Storage::disk('local')->copy($path, $original);
+            $rotated = imagerotate($img, $turn, 0);
+            imagejpeg($rotated, $full, 90);
+            imagedestroy($img);
+            imagedestroy($rotated);
+
+            return $original;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /** Kenya's 47 counties: an old ID's district only becomes the county when it is one of these. */

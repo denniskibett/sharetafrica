@@ -10,6 +10,17 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.28.0 (19 Dec 2026)
+- Saved payees on the web: "Your payees" in Send (search, pinned first, name first and number second, bank and biller
+  logos where we have them, brand-coloured initials otherwise), "Save as…" after a payment (what for, Personal or
+  Business), pin and remove; Recent shows saved names. Adds the `payees` table.
+- For the Android app (next release): /api/mobile/v1/payees and /api/mobile/v1/kyc (verify from the app with the same
+  photos and checks as the web).
+- Verification photos are stored upright from the phone's orientation tag (sideways IDs could not be read); the
+  untouched original is kept beside it.
+- Every email's footer offers the Android test app.
+- Rolling back to v2.27.0 is safe without a database restore (the new table is only read by this version).
+
 ## v2.27.0 (19 Dec 2026)
 - Versioned deploys: `VERSION`, this file, git tags, `--rollback-to <tag>`, and `releases/VERSIONS.log` on the
   server. The code shipped is a frozen copy of the commit, never the working folder.

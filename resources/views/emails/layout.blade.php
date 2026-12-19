@@ -44,6 +44,10 @@
           <p style="margin:0 0 10px;">
             <a href="{{ url('/') }}" style="color:#C9C9C2;">sharet.africa</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="{{ url('/blog') }}" style="color:#C9C9C2;">Blog</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="mailto:support@sharet.africa" style="color:#C9C9C2;">support@sharet.africa</a>
           </p>
+          {{-- Every email, for now (19 Dec): the Android test app. Android only; iPhone users are told it isn't for them yet --}}
+          <p style="margin:0 0 10px; padding:10px 12px; border:1px solid #2A2A2E; border-radius:10px; color:#C9C9C2;">
+            <b style="color:#D4FF3D;">On Android?</b> Try the Sharet app (test version): <a href="{{ url('/app/android') }}" style="color:#D4FF3D;">download it here</a>. iPhone app coming later.
+          </p>
           <p style="margin:0 0 6px;">Sharet Africa · Nairobi, Kenya · Cheaper payments across East Africa</p>
           <p style="margin:0;">{{ $footerNote ?? "You're receiving this because you contacted Sharet or have a Sharet account." }}</p>
         </td></tr>
