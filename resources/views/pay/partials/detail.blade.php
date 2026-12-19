@@ -34,6 +34,7 @@
         <p class="text-[40px] font-bold leading-tight tabular-nums"
            :class="{ 'text-app-in': order?.flow === 'in', 'text-app-out': order?.flow === 'out', 'text-app-muted': order?.flow === 'none', 'text-app-wait': order?.flow === 'pending' }" x-text="order?.flow === 'none' ? 'KES ' + order?.amount : order?.signed.replace(/^([+−])/, '$1 KES ')"></p>
         <span :class="sharet.pill(order?.state.tone)" x-text="order?.state.label"></span>
+        <template x-if="order?.taggable"><div class="mt-1 flex items-center gap-2 text-xs text-gray-500"><span>Counted as</span>@include('pay.partials.tagbox', ['expr' => 'order'])</div></template>
       </div>
 
       {{-- Transaction ID first, large and copyable: the code people quote --}}

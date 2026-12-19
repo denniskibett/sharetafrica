@@ -5,10 +5,11 @@
 
 @section('content')
 <div x-data="{
-       rows: [], stats: {}, page: 1, last: 1, filter: '', loading: true,
+       rows: [], stats: {}, page: 1, last: 1, filter: '', loading: true, tag: '', category: '', from: '', to: '', exportOpen: false,
+       get exportUrl() { const q = new URLSearchParams({ ...(this.from && { from: this.from }), ...(this.to && { to: this.to }) }); return '{{ route('pay.statement.business') }}?' + q + '&format='; },
        async load(more = false) {
          this.page = more ? this.page + 1 : 1; this.loading = true;
-         const q = new URLSearchParams({ per_page: 20, page: this.page, sort: '-date', ...(this.filter && { status: this.filter }) });
+         const q = new URLSearchParams({ per_page: 20, page: this.page, sort: '-date', ...(this.filter && { status: this.filter }), ...(this.tag && { tag: this.tag }), ...(this.category && { category: this.category }), ...(this.from && { from: this.from }), ...(this.to && { to: this.to }) });
          const r = await (await fetch('{{ route('pay.index') }}?' + q, { headers: { Accept: 'application/json' } })).json();
          this.rows = more ? this.rows.concat(r.data) : r.data; this.stats = r.stats; this.last = r.meta.last_page; this.loading = false;
        },
@@ -55,6 +56,27 @@
         @endforeach
       </div>
       <a href="{{ route('dashboard', ['panel' => 'send']) }}" class="flex h-10 items-center gap-2 rounded-full bg-app-lime px-4 text-sm font-semibold text-[#050507]"><x-heroicon-o-arrow-up-right class="h-5 w-5" /> Send money</a>
+      </div>
+    </div>
+    {{-- Filters (v2.32): Personal / Business, what for, dates; and the Business statement --}}
+    <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <div class="flex gap-1 rounded-full bg-app-tile p-1" role="tablist" aria-label="Personal or Business">
+        @foreach (['' => 'All', 'personal' => 'Personal', 'business' => 'Business'] as $value => $text)
+          <button type="button" role="tab" @click="tag = '{{ $value }}'; load()" :aria-selected="tag === '{{ $value }}'" :class="tag === '{{ $value }}' ? 'bg-app-panel text-app-ink shadow-sm' : 'text-app-muted'" class="h-8 rounded-full px-3 font-medium">{{ $text }}</button>
+        @endforeach
+      </div>
+      <select x-model="category" @change="load()" aria-label="What for" class="h-10 rounded-full border border-app-line bg-app-panel px-3 text-sm">
+        <option value="">Any category</option>
+        @foreach (\App\Support\Payees::CATEGORIES as $c)<option>{{ $c }}</option>@endforeach
+      </select>
+      <input type="date" x-model="from" @change="load()" aria-label="From" class="h-10 rounded-full border border-app-line bg-app-panel px-3 text-sm">
+      <input type="date" x-model="to" @change="load()" aria-label="To" class="h-10 rounded-full border border-app-line bg-app-panel px-3 text-sm">
+      <div class="relative ml-auto" @keydown.escape="exportOpen = false">
+        <button type="button" @click="exportOpen = !exportOpen" class="flex h-10 items-center gap-2 rounded-full border border-app-line px-4 font-semibold"><x-heroicon-o-arrow-down-tray class="h-4 w-4" /> Export business statement</button>
+        <div x-show="exportOpen" x-cloak @click.outside="exportOpen = false" class="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-app-line bg-app-panel p-3 shadow-lg">
+          <p class="text-xs text-app-muted">Business payments in the dates chosen above (this month if none). Fees on their own column.</p>
+          <div class="mt-2 grid grid-cols-2 gap-2"><a :href="exportUrl + 'csv'" class="flex h-10 items-center justify-center rounded-lg bg-app-tile font-semibold">CSV</a><a :href="exportUrl + 'pdf'" class="flex h-10 items-center justify-center rounded-lg bg-app-tile font-semibold">PDF</a></div>
+        </div>
       </div>
     </div>
     @if (config('rails.default') === 'simulator')<p class="mb-2 text-xs text-app-muted">Test mode: payments are simulated, no real money moves.</p>@endif

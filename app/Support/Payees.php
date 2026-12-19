@@ -178,4 +178,77 @@ final class Payees
         return RampOrder::where('user_id', $user->id)->where('destination_type', $type)->where('status', 'paid')->latest('id')->limit(500)->get()
             ->filter(fn ($o) => self::key($type, (array) $o->destination) === $key)->values();
     }
+
+    /**
+     * Personal/Business and what for, for a new outgoing payment (v2.32). What the person chose wins; then the saved
+     * payee; then what they chose last time for this destination; then their lane's default.
+     *
+     * @return array{tag: string, category: ?string}
+     */
+    public static function tagFor(User $user, string $type, array $dest, ?string $tag = null, ?string $category = null): array
+    {
+        $key = self::key($type, \Illuminate\Support\Arr::except($dest, RampOrder::META_KEYS + ['card_part']));
+        $payee = $key !== '' ? Payee::where('user_id', $user->id)->where('type', $type)->where('dest_key', $key)->first() : null;
+        $last = ($tag === null || $category === null) && ! $payee && $key !== ''
+            ? RampOrder::where('user_id', $user->id)->where('destination_type', $type)->whereNotNull('tag')->latest('id')->limit(100)->get()
+                ->first(fn ($o) => self::key($type, (array) $o->destination) === $key) : null;
+        $tag = in_array($tag, ['personal', 'business'], true) ? $tag : ($payee?->tag ?? $last?->tag ?? self::defaultTag($user));
+
+        return ['tag' => $tag, 'category' => $category !== null ? ($category ?: null) : ($payee?->category ?? $last?->category)];
+    }
+
+    /** The tag a payment counts as: its own, else its saved payee's, else the person's lane default (payments from before v2.32 have none). */
+    public static function effective(RampOrder $o, ?array $payeeMap = null): array
+    {
+        if ($o->tag) {
+            return ['tag' => $o->tag, 'category' => $o->category];
+        }
+        $payee = ($payeeMap ?? [])[$o->destination_type.':'.self::key($o->destination_type, (array) $o->destination)] ?? null;
+
+        return ['tag' => $payee['tag'] ?? ($o->user ? self::defaultTag($o->user) : 'personal'), 'category' => $o->category ?? ($payee['category'] ?? null)];
+    }
+
+    /** type:dest_key => [tag, category] for one person's saved payees. */
+    public static function map(User $user): array
+    {
+        return Payee::where('user_id', $user->id)->get(['type', 'dest_key', 'tag', 'category'])
+            ->mapWithKeys(fn ($p) => [$p->type.':'.$p->dest_key => ['tag' => $p->tag, 'category' => $p->category]])->all();
+    }
+
+    /**
+     * Re-tag a past payment (Activity). With $always the saved payee for that destination takes the same tag and
+     * category (and is created when missing), so the next payment starts that way.
+     */
+    public static function retag(User $user, RampOrder $o, ?string $tag, ?string $category, bool $always = false): RampOrder
+    {
+        abort_unless($o->user_id === $user->id && in_array($o->destination_type, self::TYPES, true), 404);
+        $attrs = [];
+        $tag !== null && $attrs['tag'] = $tag;
+        $category !== null && $attrs['category'] = $category ?: null;
+        $o->forceFill($attrs)->save();
+        if ($always) {
+            $dest = \Illuminate\Support\Arr::except((array) $o->destination, RampOrder::META_KEYS + ['card_part']);
+            $payee = self::save($user, ['type' => $o->destination_type, 'destination' => $dest] + $attrs);
+            $payee->forceFill($attrs)->save();
+        }
+
+        return $o->fresh();
+    }
+
+    /** One payee with what a person has paid them: totals this month and this year, the history, and any schedules. */
+    public static function detail(User $user, Payee $p): array
+    {
+        $paid = self::paidTo($user, $p->type, $p->destination);
+        $month = now('Africa/Nairobi')->startOfMonth();
+        $year = now('Africa/Nairobi')->startOfYear();
+        $sum = fn ($from) => (int) $paid->filter(fn ($o) => $o->created_at->gte($from->copy()->utc()))->sum('amount');
+
+        return self::present($p) + [
+            'month_total' => Money::format($sum($month)), 'year_total' => Money::format($sum($year)),
+            'history' => $paid->take(50)->map(fn ($o) => ['uuid' => $o->uuid, 'date' => $o->created_at->timezone('Africa/Nairobi')->format('j M Y'),
+                'amount' => Money::format($o->amount), 'signed' => '−'.Money::format($o->amount), 'tag' => $o->tag, 'category' => $o->category, 'url' => route('pay.show', $o->uuid)])->values(),
+            'schedules' => \App\Models\ScheduledPayment::where('payee_id', $p->id)->whereIn('status', ['active', 'paused'])->get()
+                ->map(fn ($s) => \App\Schedules\Schedules::present($s))->values(),
+        ];
+    }
 }

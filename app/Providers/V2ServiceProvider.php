@@ -73,6 +73,8 @@ class V2ServiceProvider extends ServiceProvider
             $schedule->call(fn () => \App\Ramp\RailMargins::check())->dailyAt('08:15')->timezone('Africa/Nairobi')->name('rails:margins')->withoutOverlapping();
             // Referral cashback earned yesterday goes into each inviter's wallet: one credit, one activity line
             $schedule->call(fn () => \App\Referrals\Referrals::pay())->dailyAt('07:00')->timezone('Africa/Nairobi')->name('referrals:pay')->withoutOverlapping();
+            // Scheduled payments and savings reminders (v2.32): notices the day before, due payments at 08:00 Nairobi, retries at 18:00 and 08:00
+            $schedule->command('schedules:run')->everyFifteenMinutes()->withoutOverlapping(10);
             $schedule->command('kyc:overdue')->hourlyAt(5)->withoutOverlapping();
             $schedule->command('kyc:remind')->dailyAt('10:00')->timezone('Africa/Nairobi')->withoutOverlapping();
             $schedule->command('db:backup')->dailyAt('01:30')->timezone('Africa/Nairobi')->withoutOverlapping();

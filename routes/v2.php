@@ -39,6 +39,34 @@ Route::middleware(['auth', 'role:support|operations|admin|super_admin'])
         Route::post('{case}/close', 'close')->name('close')->whereNumber('case');
     });
 
+// Scheduled payments, budgets and the Savings pot (v2.32). Registered before pay/{order} so "scheduled" is never read as an order.
+Route::middleware(['auth', 'throttle:60,1,pay-pages'])->group(function () {
+    $sched = \App\Http\Controllers\ScheduledController::class;
+    Route::get('pay/scheduled', [$sched, 'page'])->name('scheduled.page');
+    Route::get('pay/scheduled/data', [$sched, 'index'])->name('scheduled.data');
+    Route::get('pay/scheduled/upcoming', [$sched, 'upcoming'])->name('scheduled.upcoming');
+    Route::post('pay/scheduled', [$sched, 'store'])->name('scheduled.store')->middleware('throttle:20,1,scheduled-store');
+    Route::patch('pay/scheduled/{id}', [$sched, 'update'])->whereNumber('id')->name('scheduled.update');
+    Route::post('pay/scheduled/{id}/{action}', [$sched, 'action'])->whereNumber('id')->where('action', 'pause|resume|skip')->name('scheduled.action');
+    Route::get('pay/scheduled/{id}/open', [$sched, 'open'])->whereNumber('id')->name('scheduled.open');
+    Route::delete('pay/scheduled/{id}', [$sched, 'destroy'])->whereNumber('id')->name('scheduled.destroy');
+
+    $b = \App\Http\Controllers\BudgetsController::class;
+    Route::get('budgets', [$b, 'page'])->name('budgets.page');
+    Route::get('budgets/data', [$b, 'index'])->name('budgets.data');
+    Route::get('budgets/summary', [$b, 'summary'])->name('budgets.summary');
+    Route::get('budgets/savings', [$b, 'savings'])->name('budgets.savings');
+    Route::get('budgets/recap', [$b, 'recap'])->name('budgets.recap');
+    Route::post('budgets/savings/add', [$b, 'add'])->name('budgets.savings.add')->middleware('throttle:20,1,savings-move');
+    Route::post('budgets/savings/withdraw', [$b, 'withdraw'])->name('budgets.savings.withdraw')->middleware('throttle:20,1,savings-move');
+    Route::post('budgets/savings/round-ups', [$b, 'roundUps'])->name('budgets.round-ups');
+    Route::post('budgets/savings/reminders', [$b, 'reminders'])->name('budgets.reminders');
+    Route::patch('budgets/{kind}', [$b, 'update'])->where('kind', 'fun|monthly|business|savings')->name('budgets.update');
+
+    Route::get('pay/statement/business', [\App\Http\Controllers\StatementController::class, 'business'])->name('pay.statement.business');
+    Route::patch('pay/{uuid}/tag', [\App\Http\Controllers\OrderTagController::class, 'update'])->name('pay.tag');
+});
+
 // Personal transactions: history page + the dashboard money panel's JSON (personal accounts first; business on hold)
 Route::middleware(['auth', 'throttle:60,1,pay-pages'])
     ->prefix('pay')->name('pay.')->controller(PayController::class)

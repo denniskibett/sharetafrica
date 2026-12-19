@@ -10,6 +10,29 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.32.0 (20 Dec 2026)
+- Scheduled payments: Auto-pay (PIN once, pays at 08:00 Nairobi through the normal wallet pipeline; short balance tries
+  18:00 and next 08:00 then marks the run missed and tells the person) or Remind me (SMS and email with a link that
+  opens the money panel). Day-before notice by SMS and email (08:00-21:00 only), skip once, pause, last-day-of-month and
+  day 31, frozen or restricted accounts pause every schedule. New page `/pay/scheduled`; job `schedules:run` every 15
+  minutes (idempotent; one run per schedule and date, enforced by a unique key).
+- Budgets: Fun, Monthly, Business (amber at 80%, red over, one message each, never blocks a payment) and a real Savings
+  pot: ring-fenced ledger money (new customer account 2120, counted as owed to customers in the safeguarding check).
+  The wallet balance everywhere excludes the pot, so payments cannot spend it. Add and withdraw need the PIN; round-ups
+  (off by default), reminder rhythm, streak and month-end recap. New page `/budgets`; `GET /budgets/summary` for Home.
+- Every outgoing payment carries Personal/Business and what for (from the payee, or the last choice, or chosen);
+  re-tag from Activity (with "always tag this payee"); Activity filters (Personal/Business, category, dates); Business
+  statement export (CSV and PDF, fee on its own column, Sharet and network references); payee detail page; deleting a
+  payee asks about its schedules.
+- For the Android app (next release): see docs/v2/MOBILE-API.md, "Scheduled and budgets (v2.32)". Home's web files are
+  untouched: Home can read `GET /budgets/summary`.
+- Migrations (all additive): `ramp_orders.tag` and `ramp_orders.category` (nullable); tables `scheduled_payments`,
+  `scheduled_payment_runs`, `budgets`, `savings_moves`. No existing data is changed.
+- Rolling back to v2.31.0: the new tables and columns are ignored by older code, so no restore is needed for the code
+  itself. BUT any money people have put in Savings sits in ledger account 2120, which v2.31.0 does not show in a
+  wallet balance (it would look as if that money had left the wallet) and the older safeguarding check does not count.
+  Before rolling back, ask everyone with savings to withdraw (or journal each pot back to its wallet: Dr 2120 / Cr 2100),
+  otherwise restore the database from the pre-deploy backup in VERSIONS.log (losing what happened since).
 ## v2.31.1 (19 Dec 2026)
 - Audit fixes: the Transactions page stat cards no longer cut the amounts off on a phone (KES 19,873.00 was shown as
   "19,87..."); the Send panel no longer lists a saved payee twice (under "Your payees" and again under "Recent"); the

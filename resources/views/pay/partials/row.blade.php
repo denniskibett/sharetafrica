@@ -17,6 +17,7 @@
       <span class="font-semibold" x-text="r.title"></span>
       <span class="text-app-muted"> · <span x-text="r.from"></span> → <span x-text="r.to"></span></span>
     </span>
+    @include('pay.partials.tagbox', ['expr' => 'r'])
     <span class="row-meta app-num hidden shrink-0 text-xs text-app-muted lg:block" x-text="r.date"></span>
     <span class="row-meta hidden w-28 shrink-0 truncate text-right text-xs font-medium sm:block" :class="{{ $ink }}" x-text="r.state.label"></span>
     {{-- a payment that didn't happen (failed, refunded, expired): no + or −, grey, and its state shown on phones too --}}

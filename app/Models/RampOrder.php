@@ -66,6 +66,7 @@ class RampOrder extends Model
                     \App\Support\Receipt::notify($fresh);
                 }
                 $fresh->status === 'paid' && \App\Referrals\Referrals::earn($fresh);   // the inviter's 50% of Sharet's markup
+                $fresh->status === 'paid' && \App\Budgets\Budgets::afterPaid($fresh);   // round-ups into Savings, budget alerts
             })->afterCommit();
         });
     }
@@ -309,6 +310,8 @@ class RampOrder extends Model
             'to' => $incoming || $this->destination_type === 'wallet' ? 'Your wallet' : $this->recipient(),
             'incoming' => $incoming,
             'note' => $this->note,
+            'tag' => $this->tag, 'category' => $this->category,
+            'taggable' => ! $incoming && $this->user_id !== null && in_array($this->destination_type, \App\Support\Payees::TYPES, true),
             'amount' => Money::format($this->amount),
             'fee' => Money::format($this->fee),
             'excise' => Money::format($this->excise),

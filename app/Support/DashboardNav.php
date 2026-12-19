@@ -163,7 +163,9 @@ class DashboardNav
     protected static function customer(): array
     {
         $items = [
-            ['label' => 'Transactions', 'route' => 'pay.index', 'icon' => 'arrows-right-left', 'active' => ['pay.*']],
+            ['label' => 'Transactions', 'route' => 'pay.index', 'icon' => 'arrows-right-left', 'active' => ['pay.index', 'pay.show', 'pay.receipt']],
+            ['label' => 'Scheduled', 'route' => 'scheduled.page', 'icon' => 'calendar-days', 'active' => ['scheduled.*']],
+            ['label' => 'Budgets', 'route' => 'budgets.page', 'icon' => 'chart-pie', 'active' => ['budgets.*']],
             ['label' => 'Sharet website', 'route' => 'home', 'icon' => 'globe-alt'],
         ];
 
