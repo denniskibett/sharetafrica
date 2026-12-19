@@ -75,4 +75,21 @@ class CustomerMessagesTest extends TestCase
         $this->assertSame('collecting', $o->status);
         Http::assertNothingSent();
     }
+
+    public function test_money_paid_to_their_own_account_number_is_texted_to_them_with_the_balance_even_when_the_payer_is_hidden(): void
+    {
+        Integration::create(['provider' => 'kenyasms', 'enabled' => true, 'credentials' => ['api_url' => 'https://kenyasms.com/api/v1', 'api_key' => 'ks_live_x', 'sender_id' => 'SHARET']]);
+        $jane = $this->person('0712345678');
+        $deposit = ['id' => 'DEPS1', 'status' => 'SUCCESS', 'provider' => 'MPESA-C2B', 'amount' => '900.00', 'charge' => '0.00', 'taxes' => '0.00',
+            'phone_number' => hash('sha256', 'hidden'), 'narration' => 'Deposit via M-Pesa Paybill', 'provider_reference' => 'QTEST12345'];
+        $o = app(RampOrders::class)->creditPaybill($jane, $deposit, \App\Integrations\RailResult::succeeded('QTEST12345'));
+        $this->assertSame('paid', $o->fresh()->status);
+
+        $sms = $this->smsTo('254712345678');
+        $this->assertCount(1, $sms);
+        $this->assertStringContainsString('Hi Jane', $sms[0]);
+        $this->assertStringContainsString('is now in your Sharet wallet', $sms[0]);
+        $this->assertStringContainsString('Current balance', $sms[0]);
+        $this->assertStringNotContainsString('M-PESA PIN', implode(' ', $sms));   // no prompt exists for a paybill payment
+    }
 }
