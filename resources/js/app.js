@@ -29,6 +29,15 @@ window.sharet = {
         };
         requestAnimationFrame(step);
     },
+    /** "11,080.00" → "11,080"; "125,400.50" → "125.4K"; "2,350,000" → "2.35M": fits a small tile, full amount in the title. */
+    short(v) {
+        const n = parseFloat(String(v ?? '').replace(/[^\d.-]/g, ''));
+        if (!Number.isFinite(n)) return v ?? '—';
+        const a = Math.abs(n);
+        if (a >= 1e6) return (n / 1e6).toLocaleString('en-KE', { maximumFractionDigits: 2 }) + 'M';
+        if (a >= 1e5) return (n / 1e3).toLocaleString('en-KE', { maximumFractionDigits: 1 }) + 'K';
+        return n.toLocaleString('en-KE', { maximumFractionDigits: Number.isInteger(n) ? 0 : 2 });
+    },
     async send(method, url, data = null) {
         const token = document.querySelector('meta[name="csrf-token"]')?.content;
         // FormData (file uploads) goes as multipart; anything else as JSON

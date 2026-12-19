@@ -19,6 +19,10 @@
     </span>
     <span class="row-meta app-num hidden shrink-0 text-xs text-app-muted lg:block" x-text="r.date"></span>
     <span class="row-meta hidden w-28 shrink-0 truncate text-right text-xs font-medium sm:block" :class="{{ $ink }}" x-text="r.state.label"></span>
-    <span class="w-24 shrink-0 text-right text-[15px] font-bold tabular-nums" :class="{ ...{{ $ink }}, 'line-through': r.flow === 'none' }" x-text="r.signed"></span>
+    {{-- a payment that didn't happen (failed, refunded, expired): no + or −, grey, and its state shown on phones too --}}
+    <span class="w-24 shrink-0 text-right">
+      <span class="block text-[15px] font-bold tabular-nums" :class="r.flow === 'none' ? 'text-app-muted' : {{ $ink }}" x-text="r.flow === 'none' ? r.amount : r.signed"></span>
+      <span x-show="r.flow === 'none'" x-cloak class="block text-[11px] font-medium text-app-muted sm:hidden" x-text="r.state.label"></span>
+    </span>
   </a>
 </li>

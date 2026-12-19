@@ -157,8 +157,9 @@ class UserController extends Controller
             ],
             'footprint' => \App\Support\Footprint::forStaff($user),
             'stats' => [
-                'balance' => $user->getWalletBalance(),
-                'transactions' => $user->getOrCreateWallet()->transactions()->count(),
+                // the ledger is the wallet (19 Dec: the old wallets table showed KES 0 for people paid by @name)
+                'balance' => app(\App\Ramp\RampOrders::class)->walletBalance($user) / 100,
+                'transactions' => self::paymentsOf($user)->count(),
                 'keys' => \App\Models\ApiKey::where('user_id', $user->id)->count(),
                 'joined' => $user->created_at?->timezone('Africa/Nairobi')->format('j M Y'),
             ],
@@ -207,16 +208,27 @@ class UserController extends Controller
         ] : null;
     }
 
-    /** Wallet transactions for one person (table JSON). */
+    /** Every payment a person made or received (top-ups, sends, @name transfers both ways), quotes left out. */
+    private static function paymentsOf(User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        return \App\Models\RampOrder::query()->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('recipient_user_id', $user->id))
+            ->where('status', '!=', 'quoted');
+    }
+
+    /** One person's payments, from their point of view (table JSON). */
     public function activity(Request $request, User $user)
     {
-        return Table::respond($request, $user->getOrCreateWallet()->transactions()->getQuery(), fn ($tx) => [
-            'id' => $tx->id,
-            'type' => Table::pill($tx->type === 'deposit' ? 'Money in' : 'Money out', $tx->type === 'deposit' ? 'success' : 'info'),
-            'amount' => abs($tx->amount) / 100,
-            'status' => Table::pill($tx->confirmed ? 'Completed' : 'Pending', $tx->confirmed ? 'success' : 'warning'),
-            'date' => $tx->created_at?->timezone('Africa/Nairobi')->format('j M Y, H:i'),
-        ], [], ['date' => 'created_at', 'amount' => 'amount']);
+        return Table::respond($request, self::paymentsOf($user)->latest('id'), function (\App\Models\RampOrder $o) use ($user) {
+            $p = $o->present($user);
+
+            return [
+                'id' => $o->id,
+                'type' => Table::pill($p['title'], $p['flow'] === 'in' ? 'success' : ($p['flow'] === 'out' ? 'info' : 'neutral')),
+                'amount' => ($p['in'] ? 1 : -1) * ($p['in'] ? $o->amount : $o->total) / 100,
+                'status' => Table::pill($p['state']['label'], $p['state']['tone']),
+                'date' => $p['date'],
+            ];
+        }, [], ['date' => 'created_at', 'amount' => 'amount']);
     }
 
     /** Replace a person's roles (admins only). */
