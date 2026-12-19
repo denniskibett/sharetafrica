@@ -28,10 +28,11 @@
         ['till', 'Till (Buy goods)', 'Shops and merchants', 'shopping-bag', 'bg-app-pay/15 text-app-pay'],
         ['bank', 'Bank account', 'Through the bank\'s paybill', 'building-library', 'bg-orange-500/15 text-orange-600 dark:text-orange-300'],
     ];
+    $myBusinesses = \App\Business\Businesses::memberships($user)->map(fn ($m) => ['id' => $m->company_id, 'name' => $m->company->name])->values();
 @endphp
 <x-ui.slide-over name="money" title="Money" width="max-w-[720px]" x-text="({ send: 'Send money', receive: 'Add money', withdraw: 'Withdraw' })[payload.mode] || 'Money'">
   <div x-data="moneyPanel({ urls: { quote: '{{ route('pay.quote') }}', topUp: '{{ route('pay.top-up') }}', card: '{{ route('pay.card') }}', account: '{{ route('pay.account-number') }}', transfer: '{{ route('pay.transfer') }}', pin: '{{ route('pay.pin') }}', base: '{{ url('pay') }}', payees: '{{ route('payees.index') }}' },
-                            payer: @js($user->phone), receiveUrl: @js($receiveUrl), pinSet: @js(\App\Support\TransactionPin::isSet($user)) })"
+                            payer: @js($user->phone), receiveUrl: @js($receiveUrl), pinSet: @js(\App\Support\TransactionPin::isSet($user)), businesses: @js($myBusinesses) })"
        @slide-over.window="$event.detail.name === 'money' && start($event.detail.payload || {})" class="space-y-5">
 
     <div x-show="step === 'who' || mode === 'receive'" class="grid grid-cols-3 gap-1 rounded-full bg-app-tile p-1 text-sm" role="tablist">
@@ -180,6 +181,13 @@
         <div class="flex justify-between py-3"><dt class="text-gray-500">Fee</dt><dd class="tabular-nums">Free</dd></div>
         <div class="flex justify-between py-3 font-semibold"><dt>From your wallet</dt><dd class="tabular-nums" x-text="'KES ' + form.amount"></dd></div>
       </dl>
+      <label x-show="businesses.length && !quote?.top_up" x-cloak class="block text-sm">
+        <span class="{{ $label }}">For</span>
+        <select x-model="forChoice" aria-label="Who this payment is for" class="{{ $input }}">
+          <option value="personal">Personal</option>
+          <template x-for="b in businesses" :key="b.id"><option :value="String(b.id)" x-text="b.name"></option></template>
+        </select>
+      </label>
       <p class="text-sm text-gray-500" x-text="needsPin() ? 'Next, your Sharet PIN approves this.' : 'We will send an M-PESA prompt to ' + (quote?.payer || payer) + '. Enter your M-PESA PIN there.'"></p>
       <button type="button" @click="needsPin() ? (step = 'pin') : confirm()" :disabled="busy" class="{{ $primary }}"
               x-text="busy ? 'One moment…' : (needsPin() ? 'Continue' : (quote?.top_up ? 'Add KES ' : 'Pay KES ') + (quote?.total || form.amount))"></button>
@@ -311,10 +319,11 @@
 </x-ui.slide-over>
 
 <script>
-  function moneyPanel({ urls, payer, receiveUrl, pinSet }) {
+  function moneyPanel({ urls, payer, receiveUrl, pinSet, businesses = [] }) {
     const blank = () => ({ handle: '', phone: '', paybill: '', till: '', account: '', bank: '', amount: '', note: '', pin: '', pin2: '' });
     return {
       mode: 'send', step: 'who', to: 'sharet', funding: 'wallet', receiveFrom: 'sharet', pinSet, payer, account: { loading: false, account: null, paybill: null, formatted: null },
+      businesses, forChoice: 'personal',
       form: blank(), errors: {}, quote: null, order: null, busy: false, timer: null,
       payees: [], payeeQuery: '', saved: { name: '', category: null, tag: 'personal', busy: false, done: false, error: '' },
       init() {
@@ -404,9 +413,9 @@
         this.errors = {};
         if (this.step === 'who') { this.step = 'amount'; this.$nextTick(() => this.$refs.amount?.focus()); return; }
         if (this.step !== 'amount') return;
-        if (this.mode === 'send' && this.to === 'sharet') { this.step = 'review'; return; } // free and instant: nothing to price
+        if (this.mode === 'send' && this.to === 'sharet') { const p = this.payees.find(x => x.type === 'sharet' && '@' + x.destination.handle === this.form.handle.replace(/^@?/, '@')); this.forChoice = p?.for ? String(p.for.id) : 'personal'; this.step = 'review'; return; } // free and instant: nothing to price
         this.busy = true;
-        try { this.quote = (await sharet.send('POST', urls.quote, this.body())).order; this.step = 'review'; }
+        try { this.quote = (await sharet.send('POST', urls.quote, this.body())).order; this.forChoice = this.quote.for ? String(this.quote.for.id) : 'personal'; this.step = 'review'; }
         catch (e) { this.errors = e.errors || {}; if (['phone', 'paybill', 'till', 'account', 'bank'].some(k => this.errors[k])) this.step = 'who'; }
         this.busy = false;
       },
@@ -441,7 +450,10 @@
       async confirm() {
         this.busy = true; this.errors = {};
         try {
-          if (this.mode === 'send' && this.to === 'sharet') this.order = (await sharet.send('POST', urls.transfer, this.form)).order;
+          if (this.quote && this.businesses.length && !this.quote.top_up && this.forChoice !== (this.quote.for ? String(this.quote.for.id) : 'personal')) {
+            await sharet.send('PATCH', `${urls.base}/${this.quote.uuid}/tag`, { for: this.forChoice });   // tagged before any money moves
+          }
+          if (this.mode === 'send' && this.to === 'sharet') this.order = (await sharet.send('POST', urls.transfer, { ...this.form, for: this.forChoice })).order;
           else this.order = (await sharet.send('POST', `${urls.base}/${this.quote.uuid}/confirm`, { pin: this.form.pin })).order;
           this.quote = null; this.form.pin = ''; this.step = 'status'; this.follow();
           this.saved.name = (this.order?.recipient || '').replace(/^@/, '@');   // "Save as…" starts from the name the payment showed

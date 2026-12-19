@@ -203,3 +203,22 @@ Counting: Monthly = every Personal payment; Business = every Business payment; F
 The Savings pot is real, ring-fenced money (ledger account 2120, journal Dr wallet / Cr savings). **The wallet balance everywhere (`me.wallet.balance`, `GET budgets/summary.available`, payments) excludes it**, so no payment can spend it. Show it as "+ KES X in Savings" under the balance.
 
 Tests: `tests/Feature/Mobile/ScheduledBudgetsApiTest.php`, `tests/Feature/Schedules/SchedulesTest.php`, `tests/Feature/Budgets/BudgetsTest.php`.
+
+## v2.33: For a business, and fingerprint for Savings and Scheduled
+
+### Paying for Personal or a business
+`for` is `"personal"` or a company id (number or string) of a business the person belongs to (any role, from `GET businesses`). A business they are not in: `403`; anything else: `422 errors.for`. Business = `tag: "business"` plus `for_company_id`; Personal = `tag: "personal"`.
+- `POST quote` (and web `pay/quote`, `pay/transfer`) accept optional `for`. Default: the payee's saved `for`, else the last choice for that destination, else Personal (business-lane people default to Business with no specific business). `for` wins over `tag`.
+- Every order (`present()`: activity, orders/{uuid}, receipts, quote and confirm responses) carries `for: {id, name} | null` next to `tag`. A business the person has since left reads as `null`.
+- `PATCH orders/{uuid}/tag` accepts `for` (with or without `tag`, `category`, `always`). `always: true` stores it on the payee as its default. Works on a still-quoted order, so the app can tag after the review step and before confirm.
+- Payees: `payees` / `payees/{id}` carry `for_company_id` and `for: {id, name}|null`; `POST/PATCH payees` accept `for`. Scheduled payments carry `for` too (accepted on create/update; default the payee's).
+- `GET activity?for=<company_id>` shows payments for that business only (others: `403`). `for=personal` is ignored (use `tag=personal`).
+- `GET statements/business?company=<company_id>` is that business only (`403` if not theirs); without `company` it is every Business payment, as before. Each row has `for` (the business name).
+- The Business budget counts payments for any business.
+
+### Fingerprint on Savings and Scheduled
+Same approval as a payment (`confirm`): send `biometric: true` and no `pin`. The server accepts it when this device has the phone lock on (daily cap `mobile.phone_lock_daily_max`) or, on older settings, a quick-pay limit (a single amount within the limit, three times the limit a day). Otherwise `422 errors.pin` ("Use your Sharet PIN for this payment") and the app asks for the PIN, which is unchanged.
+- `POST budgets/savings/add` and `POST budgets/savings/withdraw`: `pin` is now optional; send `biometric: true` instead within the limit. Counted by the amount moved.
+- `POST scheduled` (auto-pay) and `PATCH scheduled/{id}` when it changes an auto-pay's payee, amount or switches to auto-pay: same. Counted by the per-payment amount. Remind-me needs neither.
+- Responses add `approved_with: "pin" | "phone_lock" | "quick_pay"` (schedules: `null` when nothing needed approval). `GET me` already tells the app `phone_lock` and `quick_pay_limit` for this device. The server never receives or stores a fingerprint; the method used is logged.
+

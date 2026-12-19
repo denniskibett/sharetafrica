@@ -61,6 +61,6 @@ class PayeeController extends Controller
     private function rules(): array
     {
         return ['name' => 'sometimes|string|min:1|max:80', 'category' => ['sometimes', 'nullable', Rule::in(Payees::CATEGORIES)],
-            'tag' => ['sometimes', Rule::in(['personal', 'business'])], 'pinned' => 'sometimes|boolean'];
+            'tag' => ['sometimes', Rule::in(['personal', 'business'])], 'for' => ['sometimes', 'nullable', 'regex:/^(personal|\d+)$/'], 'pinned' => 'sometimes|boolean'];
     }
 }

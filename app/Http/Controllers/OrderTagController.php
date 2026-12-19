@@ -14,10 +14,10 @@ class OrderTagController extends Controller
     public function update(Request $request, string $uuid): JsonResponse
     {
         $data = $request->validate(['tag' => ['sometimes', Rule::in(['personal', 'business'])], 'category' => ['sometimes', 'nullable', Rule::in(Payees::CATEGORIES)],
-            'always' => 'sometimes|boolean']);
-        abort_unless(isset($data['tag']) || array_key_exists('category', $data), 422, 'Send a tag or a category.');
+            'for' => ['sometimes', 'nullable', 'regex:/^(personal|\d+)$/'], 'always' => 'sometimes|boolean']);
+        abort_unless(isset($data['tag']) || array_key_exists('for', $data) && $data['for'] !== null || array_key_exists('category', $data), 422, 'Send a tag, who it is for, or a category.');
         $order = RampOrder::where('uuid', $uuid)->where('user_id', $request->user()->id)->firstOrFail();
-        $order = Payees::retag($request->user(), $order, $data['tag'] ?? null, $data['category'] ?? null, (bool) ($data['always'] ?? false));
+        $order = Payees::retag($request->user(), $order, $data['tag'] ?? null, $data['category'] ?? null, (bool) ($data['always'] ?? false), isset($data['for']) ? $data['for'] : null);
 
         return response()->json(['order' => $order->present($request->user()), 'message' => ($data['always'] ?? false) ? 'Saved. Next time starts this way too.' : 'Updated.']);
     }

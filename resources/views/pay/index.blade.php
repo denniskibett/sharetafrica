@@ -5,11 +5,11 @@
 
 @section('content')
 <div x-data="{
-       rows: [], stats: {}, page: 1, last: 1, filter: '', loading: true, tag: '', category: '', from: '', to: '', exportOpen: false,
-       get exportUrl() { const q = new URLSearchParams({ ...(this.from && { from: this.from }), ...(this.to && { to: this.to }) }); return '{{ route('pay.statement.business') }}?' + q + '&format='; },
+       rows: [], stats: {}, page: 1, last: 1, filter: '', loading: true, tag: '', forId: '', category: '', from: '', to: '', exportOpen: false,
+       get exportUrl() { const q = new URLSearchParams({ ...(this.from && { from: this.from }), ...(this.to && { to: this.to }) }); return '{{ route('pay.statement.business') }}?' + q + (this.forId ? '&company=' + this.forId : '') + '&format='; },
        async load(more = false) {
          this.page = more ? this.page + 1 : 1; this.loading = true;
-         const q = new URLSearchParams({ per_page: 20, page: this.page, sort: '-date', ...(this.filter && { status: this.filter }), ...(this.tag && { tag: this.tag }), ...(this.category && { category: this.category }), ...(this.from && { from: this.from }), ...(this.to && { to: this.to }) });
+         const q = new URLSearchParams({ per_page: 20, page: this.page, sort: '-date', ...(this.filter && { status: this.filter }), ...(this.tag && { tag: this.tag }), ...(this.forId && { for: this.forId }), ...(this.category && { category: this.category }), ...(this.from && { from: this.from }), ...(this.to && { to: this.to }) });
          const r = await (await fetch('{{ route('pay.index') }}?' + q, { headers: { Accept: 'application/json' } })).json();
          this.rows = more ? this.rows.concat(r.data) : r.data; this.stats = r.stats; this.last = r.meta.last_page; this.loading = false;
        },
@@ -62,7 +62,10 @@
     <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
       <div class="flex gap-1 rounded-full bg-app-tile p-1" role="tablist" aria-label="Personal or Business">
         @foreach (['' => 'All', 'personal' => 'Personal', 'business' => 'Business'] as $value => $text)
-          <button type="button" role="tab" @click="tag = '{{ $value }}'; load()" :aria-selected="tag === '{{ $value }}'" :class="tag === '{{ $value }}' ? 'bg-app-panel text-app-ink shadow-sm' : 'text-app-muted'" class="h-8 rounded-full px-3 font-medium">{{ $text }}</button>
+          <button type="button" role="tab" @click="tag = '{{ $value }}'; forId = ''; load()" :aria-selected="tag === '{{ $value }}' && !forId" :class="tag === '{{ $value }}' && !forId ? 'bg-app-panel text-app-ink shadow-sm' : 'text-app-muted'" class="h-8 rounded-full px-3 font-medium">{{ $text }}</button>
+        @endforeach
+        @foreach (\App\Business\Businesses::memberships(auth()->user()) as $m)
+          <button type="button" role="tab" @click="tag = ''; forId = '{{ $m->company_id }}'; load()" :aria-selected="forId === '{{ $m->company_id }}'" :class="forId === '{{ $m->company_id }}' ? 'bg-app-panel text-app-ink shadow-sm' : 'text-app-muted'" class="h-8 rounded-full px-3 font-medium">{{ $m->company->name }}</button>
         @endforeach
       </div>
       <select x-model="category" @change="load()" aria-label="What for" class="h-10 rounded-full border border-app-line bg-app-panel px-3 text-sm">

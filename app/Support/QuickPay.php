@@ -18,7 +18,20 @@ class QuickPay
 {
     public const MAX = 500000;   // cents: KES 5,000, the highest limit a phone can have
 
-    public static function approve(Request $request, User $user, int $cents): void
+    /**
+     * Approve a payment, or money move, of $cents. Returns how it was approved: 'phone_lock', 'quick_pay' or 'pin'
+     * (logged, so a dispute can say which; no biometric is ever sent to or kept by the server). Throws when neither
+     * the phone nor the PIN approves.
+     */
+    public static function approve(Request $request, User $user, int $cents, string $for = 'payment'): string
+    {
+        $how = self::decide($request, $user, $cents);
+        \Illuminate\Support\Facades\Log::info('approval', ['user' => $user->id, 'for' => $for, 'method' => $how, 'cents' => $cents, 'device' => $request->attributes->get('device_token_id')]);
+
+        return $how;
+    }
+
+    private static function decide(Request $request, User $user, int $cents): string
     {
         $limit = self::limit($request);
         if ($request->boolean('biometric') && ! $request->filled('pin') && self::phoneLock($request)) {
@@ -28,7 +41,7 @@ class QuickPay
             }
             Cache::put($key, (int) Cache::get($key, 0) + $cents, now()->addDay());
 
-            return;
+            return 'phone_lock';
         }
         if ($request->boolean('biometric') && ! $request->filled('pin')) {
             $key = 'quickpay:'.$request->attributes->get('device_token_id').':'.now('Africa/Nairobi')->toDateString();
@@ -37,9 +50,11 @@ class QuickPay
             }
             Cache::put($key, (int) Cache::get($key, 0) + $cents, now()->addDay());
 
-            return;
+            return 'quick_pay';
         }
         TransactionPin::check($user, $request->input('pin'));
+
+        return 'pin';
     }
 
     /** Whether this phone's own lock approves payments. */

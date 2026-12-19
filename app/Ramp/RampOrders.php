@@ -38,7 +38,7 @@ class RampOrders
 
     // ---------------------------------------------------------------- customer steps
 
-    public function quote(User $user, string $type, array $destination, string $amount, ?string $note = null, string $funding = 'mpesa', ?array $price = null, ?string $tag = null, ?string $category = null): RampOrder
+    public function quote(User $user, string $type, array $destination, string $amount, ?string $note = null, string $funding = 'mpesa', ?array $price = null, ?string $tag = null, ?string $category = null, string|int|null $for = null): RampOrder
     {
         // A business wallet pays from its balance and has no M-PESA number of its own
         \App\Support\Freeze::assertOpen($user);   // a frozen account sends nothing
@@ -67,12 +67,12 @@ class RampOrders
             throw ValidationException::withMessages(['amount' => 'Your wallet has KES '.Money::format($this->walletBalance($user)).'. Add money or pay from M-PESA.']);
         }
 
-        $label = \App\Support\Payees::tagFor($user, $type, $dest, $tag, $category);   // Personal/Business and what for (v2.32)
+        $label = \App\Support\Payees::tagFor($user, $type, $dest, $tag, $category, $for);   // Personal/Business and what for (v2.32)
 
         return RampOrder::create([
             'uuid' => (string) Str::uuid(),
             'user_id' => $user->id,
-            'tag' => $label['tag'], 'category' => $label['category'],
+            'tag' => $label['tag'], 'category' => $label['category'], 'for_company_id' => $label['for_company_id'],
             'rail' => $this->rails->paying($user, $type),
             'destination_type' => $type,
             'destination' => $dest,
@@ -111,7 +111,7 @@ class RampOrders
     }
 
     /** Wallet to wallet, to another Sharet user's @handle. Immediate, no fee, no rail: Dr 2100 sender / Cr 2100 recipient. */
-    public function transfer(User $from, string $handle, string $amount, ?string $note = null, ?string $ref = null, ?string $uuid = null, ?string $tag = null, ?string $category = null): RampOrder
+    public function transfer(User $from, string $handle, string $amount, ?string $note = null, ?string $ref = null, ?string $uuid = null, ?string $tag = null, ?string $category = null, string|int|null $for = null): RampOrder
     {
         // $uuid: the caller's own id for this payment (a form's hidden field); sent twice, it is one payment
         if ($uuid !== null && ($seen = RampOrder::where('uuid', $uuid)->where('user_id', $from->id)->where('destination_type', 'sharet')->first())) {
@@ -124,9 +124,9 @@ class RampOrders
         }
         $cents = $this->cents($amount);
         $this->checkLimits($from, $cents);
-        $label = \App\Support\Payees::tagFor($from, 'sharet', ['handle' => Handle::for($to)], $tag, $category);
+        $label = \App\Support\Payees::tagFor($from, 'sharet', ['handle' => Handle::for($to)], $tag, $category, $for);
         $fields = [
-            'tag' => $label['tag'], 'category' => $label['category'],
+            'tag' => $label['tag'], 'category' => $label['category'], 'for_company_id' => $label['for_company_id'],
             'uuid' => $uuid ?? (string) Str::uuid(), 'user_id' => $from->id, 'recipient_user_id' => $to->id, 'rail' => 'internal',
             'destination_type' => 'sharet', 'destination' => ['handle' => Handle::for($to), 'name' => $to->name] + ($ref ? ['ref' => $ref] : []),   // $ref: the payment request it pays
             'payer_phone' => filled($from->phone) ? Destination::phone((string) $from->phone, 'payer') : '', 'funding' => 'wallet',

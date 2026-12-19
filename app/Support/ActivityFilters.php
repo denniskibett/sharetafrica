@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
 /**
- * Activity filters (v2.32), the same on the web list and the app: ?tag=personal|business, ?category=Rent, ?from=&to=
+ * Activity filters (v2.32), the same on the web list and the app: ?tag=personal|business, ?for=<company id> (one of their businesses), ?category=Rent, ?from=&to=
  * (Nairobi dates). Business means payments tagged Business (or, for older payments, saved to a Business payee);
  * Personal is everything else, money in included.
  */
@@ -22,6 +22,12 @@ final class ActivityFilters
             $isBusiness = fn ($q) => $q->where('user_id', $me->id)->where(fn ($q) => $q->where('tag', 'business')
                 ->orWhere(fn ($q) => $q->whereNull('tag')->where(fn ($q) => self::viaPayee($q, $business, $me))));
             $tag === 'business' ? $q->where($isBusiness) : ($tag === 'personal' ? $q->whereNot($isBusiness) : null);
+        }
+        if ($request->filled('for') && $request->query('for') !== 'personal') {   // one business (v2.33): only ones the person belongs to
+            $company = Payees::resolveFor($me, $request->query('for'))['for_company_id'];
+            $keys = \App\Models\Payee::where('user_id', $me->id)->where('for_company_id', $company)->get(['type', 'dest_key'])->map(fn ($p) => $p->type.':'.$p->dest_key)->all();
+            $q->where('user_id', $me->id)->where(fn ($q) => $q->where('for_company_id', $company)
+                ->orWhere(fn ($q) => $q->whereNull('tag')->whereIn('id', $keys ? self::idsForKeys($me, $keys) : [])));
         }
         if ($cat = $request->query('category')) {
             $q->where('user_id', $me->id)->where(fn ($q) => $q->where('category', $cat)

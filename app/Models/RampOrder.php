@@ -310,7 +310,7 @@ class RampOrder extends Model
             'to' => $incoming || $this->destination_type === 'wallet' ? 'Your wallet' : $this->recipient(),
             'incoming' => $incoming,
             'note' => $this->note,
-            'tag' => $this->tag, 'category' => $this->category,
+            'tag' => $this->tag, 'category' => $this->category, 'for' => $this->user_id ? \App\Support\Payees::forLabel($this->user_id, $this->for_company_id) : null,
             'taggable' => ! $incoming && $this->user_id !== null && in_array($this->destination_type, \App\Support\Payees::TYPES, true),
             'amount' => Money::format($this->amount),
             'fee' => Money::format($this->fee),

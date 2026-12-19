@@ -348,9 +348,9 @@ class MobileController extends Controller
             'amount' => 'required|string|max:20', 'note' => 'nullable|string|max:140',
             'phone' => 'nullable|string|max:20', 'paybill' => 'nullable|string|max:10', 'till' => 'nullable|string|max:10',
             'account' => 'nullable|string|max:30', 'bank' => 'nullable|string|max:20',
-            'tag' => 'nullable|in:personal,business', 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)],
+            'tag' => 'nullable|in:personal,business', 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)], 'for' => ['nullable', 'regex:/^(personal|\d+)$/'],
         ]);
-        $order = $this->orders->quote($request->user(), $data['type'] ?? 'phone', $data, $data['amount'], $data['note'] ?? null, 'wallet', null, $data['tag'] ?? null, $data['category'] ?? null);
+        $order = $this->orders->quote($request->user(), $data['type'] ?? 'phone', $data, $data['amount'], $data['note'] ?? null, 'wallet', null, $data['tag'] ?? null, $data['category'] ?? null, $data['for'] ?? null);
 
         return response()->json(['order' => $order->present($request->user())], 201);
     }
