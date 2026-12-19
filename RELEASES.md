@@ -10,6 +10,19 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.33.0 (21 Dec 2026)
+- Tag payments to a business so funds are never mixed: every outgoing payment is FOR Personal or one of the payer's
+  businesses (`for_company_id`). Chosen at quote (web money panel "For" selector above Pay/Continue; app `for`), else the
+  payee's "Usually for", else the last choice for that destination, else Personal. Re-tag from Activity (with "always"),
+  Activity filter chips per business, Business statement per business (`company=`), payee edit "Usually for". A business
+  the person does not belong to is refused (403). The Business budget still counts payments for any business.
+- Fingerprint for Savings and Scheduled: add/withdraw Savings and creating or changing an auto-pay now accept the same
+  approval as a payment (the phone's fingerprint/lock, or quick pay, within the device's limit; send `biometric: true`
+  and no `pin`), otherwise the PIN as before. Nothing biometric is stored; the method (pin, phone_lock, quick_pay) is
+  logged and returned as `approved_with`.
+- For the Android app: docs/v2/MOBILE-API.md, "v2.33".
+- Migration (additive, rollback safe): nullable `for_company_id` on `ramp_orders`, `payees`, `scheduled_payments`.
+
 ## v2.32.0 (20 Dec 2026)
 - Scheduled payments: Auto-pay (PIN once, pays at 08:00 Nairobi through the normal wallet pipeline; short balance tries
   18:00 and next 08:00 then marks the run missed and tells the person) or Remind me (SMS and email with a link that

@@ -31,20 +31,21 @@ final class BusinessStatement
         return \App\Models\Payee::where('user_id', $user->id)->get(['type', 'dest_key', 'name'])->mapWithKeys(fn ($p) => [$p->type.':'.$p->dest_key => $p->name])->all();
     }
 
-    public static function rows(User $user, Carbon $from, Carbon $to): array
+    /** $companyId: only payments for that business (the person must belong to it); null = every Business-tagged payment. */
+    public static function rows(User $user, Carbon $from, Carbon $to, ?int $companyId = null): array
     {
         $map = self::names($user);
         $payees = Payees::map($user);
 
         return RampOrder::where('user_id', $user->id)->where('status', 'paid')->whereIn('destination_type', Payees::TYPES)
             ->whereBetween('created_at', [$from->copy()->utc(), $to->copy()->utc()])->orderBy('created_at')->get()
-            ->filter(fn ($o) => Payees::effective($o, $payees)['tag'] === 'business')
-            ->map(function (RampOrder $o) use ($map, $payees) {
+            ->filter(fn ($o) => ($e = Payees::effective($o, $payees))['tag'] === 'business' && ($companyId === null || (int) $e['for_company_id'] === $companyId))
+            ->map(function (RampOrder $o) use ($map, $payees, $user) {
                 $net = $o->networkReference();
 
                 return ['date' => $o->created_at->timezone('Africa/Nairobi')->format('Y-m-d'),
                     'payee' => $map[$o->destination_type.':'.Payees::key($o->destination_type, (array) $o->destination)] ?? $o->recipient(),
-                    'what_for' => Payees::effective($o, $payees)['category'] ?? '', 'amount' => Money::format($o->amount),
+                    'what_for' => Payees::effective($o, $payees)['category'] ?? '', 'for' => Payees::forLabel($user->id, Payees::effective($o, $payees)['for_company_id'])['name'] ?? '', 'amount' => Money::format($o->amount),
                     'fee' => Money::format((int) ($o->fee + $o->excise + $o->rounding)), 'total' => Money::format($o->total),
                     'sharet_ref' => $o->sharetReference(), 'network_ref' => $net['ref'] ?? '', 'network' => $net['network'] ?? ''];
             })->values()->all();

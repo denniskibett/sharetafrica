@@ -116,9 +116,9 @@ class PayController extends Controller
             'account' => ['nullable', 'string', 'max:30'],
             'bank' => ['nullable', 'string', 'max:20'],
             'funding' => ['nullable', 'in:mpesa,wallet'],
-            'tag' => ['nullable', 'in:personal,business'], 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)],
+            'tag' => ['nullable', 'in:personal,business'], 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)], 'for' => ['nullable', 'regex:/^(personal|\d+)$/'],
         ]);
-        $order = $this->orders->quote($request->user(), $data['type'], $data, $data['amount'], $data['note'] ?? null, $data['funding'] ?? 'mpesa', null, $data['tag'] ?? null, $data['category'] ?? null);
+        $order = $this->orders->quote($request->user(), $data['type'], $data, $data['amount'], $data['note'] ?? null, $data['funding'] ?? 'mpesa', null, $data['tag'] ?? null, $data['category'] ?? null, $data['for'] ?? null);
 
         return response()->json(['order' => $order->present()]);
     }
@@ -136,9 +136,9 @@ class PayController extends Controller
     public function transfer(Request $request)
     {
         $data = $request->validate(['handle' => ['required', 'string', 'max:40'], 'amount' => ['required', 'string', 'max:20'], 'note' => ['nullable', 'string', 'max:140'], 'pin' => ['required', 'string'],
-            'tag' => ['nullable', 'in:personal,business'], 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)]]);
+            'tag' => ['nullable', 'in:personal,business'], 'category' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Payees::CATEGORIES)], 'for' => ['nullable', 'regex:/^(personal|\d+)$/']]);
         TransactionPin::check($request->user(), $data['pin']);
-        $order = $this->orders->transfer($request->user(), $data['handle'], $data['amount'], $data['note'] ?? null, null, null, $data['tag'] ?? null, $data['category'] ?? null);
+        $order = $this->orders->transfer($request->user(), $data['handle'], $data['amount'], $data['note'] ?? null, null, null, $data['tag'] ?? null, $data['category'] ?? null, $data['for'] ?? null);
 
         return response()->json(['order' => $order->present($request->user()), 'message' => 'Sent to '.$order->recipient().'.']);
     }

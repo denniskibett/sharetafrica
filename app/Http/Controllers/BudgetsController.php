@@ -7,7 +7,7 @@ use App\Budgets\Savings;
 use App\Ledger\Money;
 use App\Models\Budget;
 use App\Models\SavingsMove;
-use App\Support\TransactionPin;
+use App\Support\QuickPay;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -69,15 +69,15 @@ class BudgetsController extends Controller
 
     private function move(Request $request, string $dir): JsonResponse
     {
-        $data = $request->validate(['amount' => 'required|string|max:14', 'pin' => 'required|string|max:8', 'key' => 'nullable|string|max:80']);
+        $data = $request->validate(['amount' => 'required|string|max:14', 'pin' => 'nullable|string|max:8', 'biometric' => 'sometimes|boolean', 'key' => 'nullable|string|max:80']);
         $user = $request->user();
-        TransactionPin::check($user, $data['pin']);
         $cents = Money::cents(str_replace(',', '', $data['amount']) ?: '0');
+        $how = QuickPay::approve($request, $user, $cents, 'savings_'.$dir);   // the PIN, or this phone's fingerprint/lock within its limit
         $key = (string) ($request->header('Idempotency-Key') ?: ($data['key'] ?? Str::uuid()));
         Budgets::ensureDefaults($user);
         $dir === 'in' ? Savings::add($user, $cents, $user->id.':'.$key) : Savings::withdraw($user, $cents, $user->id.':'.$key);
 
-        return response()->json(['message' => $dir === 'in' ? 'Added to your savings pot.' : 'Back in your wallet.', 'pot' => Money::format(Savings::balance($user)),
+        return response()->json(['approved_with' => $how, 'message' => $dir === 'in' ? 'Added to your savings pot.' : 'Back in your wallet.', 'pot' => Money::format(Savings::balance($user)),
             'wallet' => Money::format(app(\App\Ramp\RampOrders::class)->walletBalance($user))], 201);
     }
 

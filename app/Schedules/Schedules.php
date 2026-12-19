@@ -118,6 +118,13 @@ final class Schedules
             'amount' => self::cents($in['amount']), 'tag' => $in['tag'] ?? $payee->tag ?? 'personal', 'category' => array_key_exists('category', $in) ? ($in['category'] ?: null) : $payee->category,
             'status' => 'active',
         ]);
+        if (array_key_exists('for', $in)) {
+            $f = Payees::resolveFor($user, $in['for']);
+            $s->tag = $f['tag'];
+            $s->for_company_id = $f['for_company_id'];
+        } elseif ($s->tag === 'business') {
+            $s->for_company_id = $payee->for_company_id;
+        }
         self::fill($s, $in);
         self::approve($user, $s, $in);
         self::assertStartIsFuture($s);
@@ -135,6 +142,11 @@ final class Schedules
         }
         isset($in['amount']) && $s->amount = self::cents($in['amount']);
         isset($in['tag']) && $s->tag = $in['tag'];
+        if (array_key_exists('for', $in)) {
+            $f = Payees::resolveFor($user, $in['for']);
+            $s->tag = $f['tag'];
+            $s->for_company_id = $f['for_company_id'];
+        }
         array_key_exists('category', $in) && $s->category = $in['category'] ?: null;
         $timing = array_intersect_key($in, array_flip(['frequency', 'interval', 'day', 'start_date', 'end_mode', 'end_after', 'end_date', 'mode']));
         $timing && self::fill($s, $timing + $s->only(['frequency', 'interval', 'day', 'end_mode', 'end_after', 'end_date', 'mode']) + ['start_date' => $s->start_date->toDateString()]);
@@ -178,13 +190,14 @@ final class Schedules
         }
     }
 
-    /** Auto-pay is approved once, with the PIN. Only that it happened, and when, is kept. */
+    /** Auto-pay is approved once, with the PIN or the phone's own lock within its limit (v2.33). Only that it happened, and when, is kept. */
     private static function approve(User $user, ScheduledPayment $s, array $in): void
     {
         if ($s->mode !== 'auto_pay') {
             return;
         }
-        TransactionPin::check($user, $in['pin'] ?? null);
+        // the app passes 'approver': checks the phone's fingerprint/lock or quick-pay limit (QuickPay::approve), else the PIN
+        isset($in['approver']) ? ($in['approver'])($s->amount) : TransactionPin::check($user, $in['pin'] ?? null);
         $s->pin_approved_at = now();
     }
 
@@ -264,8 +277,8 @@ final class Schedules
             if (! $order || $order->status !== 'quoted' || $order->quote_expires_at->isPast()) {
                 $d = (array) $s->destination;
                 $order = $s->dest_type === 'sharet'
-                    ? $orders->transfer($user, $d['handle'], (string) intdiv($s->amount, 100), 'Scheduled', null, \Ramsey\Uuid\Uuid::uuid5('b2d6f1a4-6c2e-4f0e-9d4b-5a3c1e7f8a20', "sched:{$s->id}:{$run->run_date->toDateString()}")->toString(), $s->tag, $s->category)
-                    : $orders->quote($user, $s->dest_type, $d, (string) intdiv($s->amount, 100), 'Scheduled', 'wallet', null, $s->tag, $s->category);
+                    ? $orders->transfer($user, $d['handle'], (string) intdiv($s->amount, 100), 'Scheduled', null, \Ramsey\Uuid\Uuid::uuid5('b2d6f1a4-6c2e-4f0e-9d4b-5a3c1e7f8a20', "sched:{$s->id}:{$run->run_date->toDateString()}")->toString(), $s->tag, $s->category, $s->for_company_id)
+                    : $orders->quote($user, $s->dest_type, $d, (string) intdiv($s->amount, 100), 'Scheduled', 'wallet', null, $s->tag, $s->category, $s->for_company_id);
                 $run->forceFill(['order_id' => $order->id, 'status' => $order->status === 'quoted' ? 'pending' : 'paying'])->save();   // kept before any money moves
             }
             if ($order->status === 'quoted') {
@@ -337,7 +350,7 @@ final class Schedules
         return [
             'id' => $s->id, 'payee_id' => $s->payee_id, 'payee' => $s->payee_name, 'initials' => Payees::initials($s->payee_name),
             'subtitle' => Payees::subtitle($s->dest_type, (array) $s->destination), 'amount' => Money::format($s->amount), 'amount_cents' => $s->amount,
-            'tag' => $s->tag, 'category' => $s->category, 'frequency' => $s->frequency, 'interval' => $s->interval, 'day' => $s->day,
+            'tag' => $s->tag, 'for' => Payees::forLabel($s->user_id, $s->for_company_id), 'category' => $s->category, 'frequency' => $s->frequency, 'interval' => $s->interval, 'day' => $s->day,
             'frequency_label' => self::frequencyLabel($s), 'start_date' => $s->start_date->toDateString(),
             'end' => ['mode' => $s->end_mode, 'after' => $s->end_after, 'date' => $s->end_date?->toDateString()],
             'mode' => $s->mode, 'mode_label' => $s->mode === 'auto_pay' ? 'Auto-pay' : 'Remind me', 'status' => $s->status, 'paused_reason' => $s->paused_reason,

@@ -34,9 +34,10 @@ class ScheduledController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate($this->rules(true));
+        $data = $this->withApprover($request, $data);
         abort_if(ScheduledPayment::where('user_id', $request->user()->id)->whereIn('status', ['active', 'paused'])->count() >= 50, 422, 'You can have up to 50 scheduled payments.');
 
-        return response()->json(['schedule' => Schedules::present(Schedules::create($request->user(), $data)),
+        return response()->json(['schedule' => Schedules::present(Schedules::create($request->user(), $data)), 'approved_with' => $this->how,
             'message' => $data['mode'] === 'auto_pay' ? 'Auto-pay is on. We will tell you the day before.' : 'Done. We will remind you on the day.'], 201);
     }
 
@@ -45,8 +46,9 @@ class ScheduledController extends Controller
         $s = $this->owned($request, $id);
         abort_if($s->status === 'ended', 404);
         $data = $request->validate($this->rules(false));
+        $data = $this->withApprover($request, $data);
 
-        return response()->json(['schedule' => Schedules::present(Schedules::update($request->user(), $s, $data))]);
+        return response()->json(['schedule' => Schedules::present(Schedules::update($request->user(), $s, $data)), 'approved_with' => $this->how]);
     }
 
     public function action(Request $request, int $id, string $action): JsonResponse
@@ -84,6 +86,19 @@ class ScheduledController extends Controller
             fn ($v, $k) => ! in_array($k, ['ref', 'name'], true) && is_scalar($v), ARRAY_FILTER_USE_BOTH));
     }
 
+    private ?string $how = null;   // 'pin' | 'phone_lock' | 'quick_pay' when this request approved an auto-pay, else null
+
+    /** Auto-pay is approved with the PIN, or (app) the phone's fingerprint/lock within its limit: same rule as a payment. */
+    private function withApprover(Request $request, array $data): array
+    {
+        $this->how = null;
+        $data['approver'] = function (int $cents) use ($request) {
+            $this->how = \App\Support\QuickPay::approve($request, $request->user(), $cents, 'auto_pay');
+        };
+
+        return $data;
+    }
+
     private function owned(Request $request, int $id): ScheduledPayment
     {
         return ScheduledPayment::where('user_id', $request->user()->id)->findOrFail($id);
@@ -95,7 +110,7 @@ class ScheduledController extends Controller
 
         return [
             'payee_id' => [$r, 'integer', Rule::exists('payees', 'id')->where('user_id', request()->user()->id)],
-            'amount' => [$r, 'string', 'max:20'], 'tag' => ['sometimes', Rule::in(['personal', 'business'])], 'category' => ['sometimes', 'nullable', Rule::in(Payees::CATEGORIES)],
+            'amount' => [$r, 'string', 'max:20'], 'tag' => ['sometimes', Rule::in(['personal', 'business'])], 'for' => ['sometimes', 'nullable', 'regex:/^(personal|\d+)$/'], 'category' => ['sometimes', 'nullable', Rule::in(Payees::CATEGORIES)],
             'frequency' => [$r, Rule::in(Schedules::FREQUENCIES)], 'interval' => 'sometimes|integer|min:2|max:12', 'day' => 'sometimes|nullable|integer|min:1|max:31',
             'start_date' => [$r, 'date'], 'end_mode' => ['sometimes', Rule::in(['never', 'after_n', 'on_date'])], 'end_after' => 'sometimes|nullable|integer|min:1|max:600',
             'end_date' => 'required_if:end_mode,on_date|nullable|date', 'mode' => [$r, Rule::in(['auto_pay', 'remind_me'])], 'pin' => 'nullable|string|max:8',
