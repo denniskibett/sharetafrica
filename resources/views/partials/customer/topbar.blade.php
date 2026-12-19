@@ -31,7 +31,8 @@
         <a href="{{ route('pay.index') }}" class="mt-1 block rounded-lg px-2 py-2 text-center text-sm font-medium text-app-soft hover:bg-app-tile">See all transactions</a>
       </div>
     </div>
-  <div class="order-4 w-full min-w-0 leading-tight md:order-3 md:w-auto">
+  @include('partials.customer.switcher')
+  <div class="order-4 w-full min-w-0 leading-tight md:order-4 md:w-auto">
     <p class="truncate text-[15px] font-semibold md:text-base">Habari, {{ $first }}</p>
     <p class="mt-0.5 flex items-center gap-1.5 truncate text-xs text-app-muted">
       <span class="inline-block h-[11px] w-4 shrink-0 rounded-[2px] ring-1 ring-black/10" style="background: {{ $flags[$cc] }}" aria-hidden="true"></span>
@@ -39,7 +40,7 @@
     </p>
   </div>
 
-  <div class="order-2 ml-auto flex shrink-0 items-center gap-2 md:order-4 md:gap-3">
+  <div class="order-2 ml-auto flex shrink-0 items-center gap-2 md:order-5 md:gap-3">
     <button type="button" @click="darkMode = !darkMode" class="{{ $icon }} !hidden md:!flex" :aria-label="darkMode ? 'Light mode' : 'Dark mode'">
       <x-heroicon-o-sun x-show="darkMode" class="h-5 w-5" /><x-heroicon-o-moon x-show="!darkMode" class="h-5 w-5" />
     </button>

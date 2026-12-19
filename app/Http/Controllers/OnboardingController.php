@@ -26,6 +26,14 @@ class OnboardingController extends Controller
         }
 
         if ($user->onboarding_status === 'invited') {
+            // v2.29: everyone starts personal. No lane question at sign-up; a business is added later from the account
+            // (Businesses::add), a developer from the API keys page. Someone who already picked another lane keeps it.
+            if (in_array($user->intent, [null, '', 'undecided', 'individual'], true)) {
+                $user->update(['intent' => 'individual', 'onboarding_status' => 'in_progress']);
+
+                return redirect()->route('onboarding.individual');
+            }
+
             return redirect()->route('onboarding.choose_lane');
         }
 
@@ -225,7 +233,7 @@ class OnboardingController extends Controller
             'onboarded_at'      => now(),
         ]);
 
-        $user->syncRoles(['techie']);
+        $user->assignRole('techie');   // added to what the person has (a personal account keeps its wallet)
 
         return redirect()->route('dashboard')
             ->with('success', 'Developer onboarding complete. Your sandbox request is under review.');

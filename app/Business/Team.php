@@ -35,7 +35,11 @@ final class Team
         'trade' => ['owner', 'maker'],
     ];
 
-    /** This person's place in a business, or null. The registering person becomes owner the first time. */
+    /**
+     * This person's place in a business, or null. With a current business (users.company_id, set by the switcher in
+     * Businesses::switch) it is their place in THAT one. With none, their oldest membership (a checker added by an
+     * owner has no current business until they pick one). The registering person becomes owner the first time.
+     */
     public static function membership(User $user): ?BusinessMember
     {
         if ($user->is_business_wallet) {
@@ -43,6 +47,10 @@ final class Team
         }
         if ($user->company_id && ($company = Company::find($user->company_id))) {
             self::ensureOwner($company);
+        }
+
+        if ($user->company_id && ($here = BusinessMember::where('user_id', $user->id)->where('company_id', $user->company_id)->first())) {
+            return $here;
         }
 
         return BusinessMember::where('user_id', $user->id)->orderBy('id')->first();

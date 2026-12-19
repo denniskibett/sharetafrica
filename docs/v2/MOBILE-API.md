@@ -76,6 +76,24 @@ Figures: `config/business.php`.
 above `business.two_checkers_above` two different checkers; a batch with new payees waits `new_payee_hours` unless the
 owner approves. The last approval pays every line as its own order; a failed line returns to the wallet in full.
 
+## My businesses (v2.29)
+
+Everyone starts personal. A verified person adds businesses, switches between them and funds them. The current context is
+`users.company_id` (null = Personal); every Business/Trade/Merchant endpoint acts on it (Team::membership follows it).
+All need the device token. 403 `not_a_member` when the business is not theirs.
+
+- `GET /api/mobile/v1/businesses` ->
+  `{current: {id,name,type,role,verified,handle,sharet_id,balance,current:true}|null, personal: {name,balance,current}, businesses: [{id,name,type,role,verified,handle,sharet_id,balance,current}], types: [{key,label}], can_add, cannot_add_reason}`.
+  Show "Personal" plus `businesses`; `current` is the badge ("Business" + name) for the header. `types` keys: `sole_proprietor|partnership|limited_company|merchant`.
+- `POST /api/mobile/v1/businesses` `{name, type}` -> 201 `{business: {...as above}, next: "verify_business", message}`; the person is its owner and is switched into it. 422 `errors.owner` when not personally verified; 422 `errors.type|name`. Then send them to Business settings on the web (KYB) for details and documents.
+- `POST /api/mobile/v1/businesses/{id}/switch` (`id` = company id, `0` or `personal` for Personal) -> 200 the same body as GET plus `message`; 403 `not_a_member`.
+- `GET /api/mobile/v1/businesses/{id}/fund` -> `{business: {id,name,role,verified,handle,balance}, personal_balance, account_number: {paybill,account,formatted}|null, can: {mpesa, move_in, move_out}}`.
+- Money (Idempotency-Key, ledger freeze), all 201 `{order, message}`:
+  - `POST /api/mobile/v1/businesses/{id}/fund/mpesa` `{amount}`: M-PESA prompt to the owner's phone, credited to the business wallet (businesses pay the money-in charge). Roles owner/maker/checker; business must be verified.
+  - `POST /api/mobile/v1/businesses/{id}/fund/move-in` `{amount, pin}`: personal wallet to business wallet, free and instant. Roles owner/maker/checker.
+  - `POST /api/mobile/v1/businesses/{id}/fund/move-out` `{amount, pin}`: business wallet to the owner's personal wallet. Owner only, inside their approval limit (403 `over_approval_limit`) and at most business.two_checkers_above (403 `needs_two_approvers`: use a payment batch).
+  - Use a UUID as the Idempotency-Key: it is also the order id, so a replay can never post twice.
+
 ## Trade (Phase 2)
 
 Code: `app/Trade/*`, `app/Http/Controllers/Mobile/TradeController.php`.

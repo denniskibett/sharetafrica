@@ -8,8 +8,11 @@
   <a href="{{ route('pay.index') }}" class="{{ $link }}"><x-heroicon-o-arrows-right-left class="h-5 w-5" /> Transactions</a>
   <a href="{{ route('home') }}" class="{{ $link }}"><x-heroicon-o-globe-alt class="h-5 w-5" /> Sharet website</a>
   <a href="{{ route('requests') }}" class="{{ $link }}"><x-heroicon-o-arrow-down-left class="h-5 w-5" /> Request and split</a>
-  {{-- Every account holder can start a business from here (Business settings creates it on the first save) --}}
-  <a href="{{ route('settings.company') }}" class="{{ $link }}"><x-heroicon-o-building-storefront class="h-5 w-5" /> {{ $user->company_id ? 'Business settings' : 'Start a business' }}</a>
+  {{-- Every verified account holder can add a business from here (App\Business\Businesses::add); Developer access is the developer lane --}}
+  @if ($user->company_id)<a href="{{ route('settings.company') }}" class="{{ $link }}"><x-heroicon-o-building-storefront class="h-5 w-5" /> Business settings</a>
+  <a href="{{ route('businesses.fund') }}" class="{{ $link }}"><x-heroicon-o-banknotes class="h-5 w-5" /> Fund this business</a>@endif
+  <a href="{{ route('businesses.create') }}" class="{{ $link }}"><x-heroicon-o-plus-circle class="h-5 w-5" /> Add a business</a>
+  @cannot('developer.api_keys')<a href="{{ route('onboarding.developer') }}" class="{{ $link }}"><x-heroicon-o-code-bracket class="h-5 w-5" /> Developer access</a>@endcannot
   @canany(['developer.api_keys', 'merchant.accept'])
     <a href="{{ route('api-keys.index') }}" class="{{ $link }}"><x-heroicon-o-key class="h-5 w-5" /> API keys</a>
     <a href="{{ route('docs') }}" class="{{ $link }}"><x-heroicon-o-code-bracket class="h-5 w-5" /> Developer docs</a>

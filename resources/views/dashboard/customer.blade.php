@@ -35,6 +35,20 @@
     </a>
   @endunless
 
+  @if ($verified)
+    @php $myBusinesses = \App\Business\Businesses::memberships($user); @endphp
+    <section class="rounded-2xl border border-app-line bg-app-panel p-4">
+      <div class="flex items-center gap-4">
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-app-tile"><x-heroicon-o-building-storefront class="h-6 w-6" /></span>
+        <span class="min-w-0 flex-1">
+          <span class="block font-semibold">{{ $myBusinesses->isNotEmpty() ? 'Your businesses' : 'Run a business?' }}</span>
+          <span class="block text-sm text-app-muted">{{ $myBusinesses->isNotEmpty() ? $myBusinesses->map(fn ($m) => $m->company->name)->implode(' · ') : 'Add it from here: its own wallet, kept apart from your personal money.' }}</span>
+        </span>
+        <a href="{{ route('businesses.create') }}" class="inline-flex h-10 shrink-0 items-center rounded-full bg-app-lime px-5 text-sm font-semibold text-[#050507]">Add a business</a>
+      </div>
+    </section>
+  @endif
+
   @if (\App\Support\Funnel::askFeedback(auth()->user()))
     @include('dashboard.partials.feedback')
   @endif

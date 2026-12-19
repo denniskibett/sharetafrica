@@ -157,6 +157,18 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/wallet', [\App\Http\Controllers\WalletController::class, 'index'])->name('wallet.index');
 
+    // My businesses (v2.29): add one from the personal account, switch between them, fund them. Money moves are named
+    // "pay." so the ledger freeze stops them.
+    Route::controller(\App\Http\Controllers\BusinessesController::class)->prefix('businesses')->group(function () {
+        Route::get('/new', 'create')->name('businesses.create');
+        Route::post('/', 'store')->middleware('throttle:10,1,businesses-add')->name('businesses.store');
+        Route::post('/switch', 'switch')->middleware('throttle:30,1,businesses-switch')->name('businesses.switch');
+        Route::get('/fund', 'fund')->name('businesses.fund');
+        Route::post('/{company}/fund/mpesa', 'mpesa')->whereNumber('company')->middleware('throttle:5,1,businesses-mpesa')->name('pay.businesses.mpesa');
+        Route::post('/{company}/fund/move-in', 'moveIn')->whereNumber('company')->middleware('throttle:10,1,businesses-move')->name('pay.businesses.move-in');
+        Route::post('/{company}/fund/move-out', 'moveOut')->whereNumber('company')->middleware('throttle:10,1,businesses-move')->name('pay.businesses.move-out');
+    });
+
     // Business settings for each tenant (merchant / business company): bank-grade business profile
     Route::get('/settings/business', [CompanySettingsController::class, 'edit'])->name('settings.company');
     Route::put('/settings/business', [CompanySettingsController::class, 'update'])->name('settings.company.update');
