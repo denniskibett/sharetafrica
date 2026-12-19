@@ -33,6 +33,8 @@ return [
     // now, change later": SHARET_MARKUP_MAX in cents; 0 = no cap) so large payments stay cheap next to Cloud9's own charge
     'sharet_markup' => ['bp' => 50, 'min' => 100, 'free_up_to' => 10_000, 'max' => (int) env('SHARET_MARKUP_MAX', 10_000), 'money_in_rails' => ['cloud9', 'daraja']],
     'excise_bp' => 1500,      // 15% of our markup
+    // A personal card top-up lands in full; card-funded money pays this when it leaves Sharet (you decided, 19 Dec)
+    'card_exit_bp' => 50,
     'receipt_email_min' => (int) env('RECEIPT_EMAIL_MIN', 100_000), // finished payments from KES 1,000.00 get an emailed receipt (PDF attached)
     'min_amount' => 1000,     // 10.00
     'quote_minutes' => 10,

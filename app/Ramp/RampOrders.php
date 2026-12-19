@@ -56,8 +56,12 @@ class RampOrders
 
         // API payments bring their own price from the business tariff (App\Api\Tariffs); the app uses the personal one
         $rail = $this->rails->paying($user, $type);
+        $cardPart = $funding === 'wallet' ? $this->cardPart($user, $cents) : 0;
         $price = $price !== null ? array_intersect_key($price, array_flip(['fee', 'excise', 'rounding', 'total']))
-            : Pricing::quote($cents, $rail === 'cloud9' ? \App\Integrations\Cloud9\Cloud9Rail::payoutCharge($type, $cents, $party) : null, $user);   // partner charge + Sharet's markup
+            : Pricing::quote($cents, $rail === 'cloud9' ? \App\Integrations\Cloud9\Cloud9Rail::payoutCharge($type, $cents, $party) : null, $user, $cardPart);   // partner charge + Sharet's markup (+ 0.5% on card money leaving)
+        if ($cardPart > 0) {
+            $dest['card_part'] = $cardPart;   // counted off the person's card money once it is paid
+        }
         $this->checkLimits($user, $price['total']);
         if ($funding === 'wallet' && $this->walletBalance($user) < $price['total']) {
             throw ValidationException::withMessages(['amount' => 'Your wallet has KES '.Money::format($this->walletBalance($user)).'. Add money or pay from M-PESA.']);
@@ -453,6 +457,9 @@ class RampOrders
                 Ledger::credit($this->ledger->account('2100', $o->user), $credited),
                 ...$this->markupLegs($markup),
             ], ['source' => $o, 'memo' => 'Late M-PESA confirmation from '.$o->payer_phone.' · '.$result->receipt]);
+            if ($topUp && ($req->meta['method'] ?? null) === 'card' && $o->user && ! $o->user->is_business_wallet) {
+                $o->user->increment('card_funded', $credited);   // pays 0.5% when it leaves Sharet
+            }
             $o->failure = null;
             $this->move($o, $topUp ? 'paid' : 'failed', $topUp
                 ? "M-PESA confirmed · {$result->receipt} · added to your wallet"
@@ -521,6 +528,9 @@ class RampOrders
                 ? 'Payment request paid by M-PESA from ' : 'Wallet top-up from ') : 'Collected from ')."{$o->payer_phone} · ".($req->meta['network'] ?? 'M-PESA')." {$req->receipt}"]);
             if ($topUp) {
                 $network = ($req->meta['method'] ?? null) === 'card' ? 'card' : ($req->meta['network'] ?? 'M-PESA');
+                if ($network === 'card' && $o->user && ! $o->user->is_business_wallet) {
+                    $o->user->increment('card_funded', $credited);   // pays 0.5% when it leaves Sharet
+                }
                 $cardCharge = (int) ($req->meta['card_charge'] ?? 0);
                 $this->move($o, 'paid', ($o->fee || $cardCharge ? 'Added '.Money::format($o->amount).' to your wallet' : 'Added to your wallet')
                     .' · '.($network === 'card' ? 'card' : "{$network} {$req->receipt}")
@@ -547,6 +557,7 @@ class RampOrders
                 ]));
                 $this->settleFloat($req, "ramp:{$o->uuid}:paid", 'ramp_payout', $legs, ['source' => $o, 'memo' => "Paid {$o->recipient()} · ref {$req->receipt}"]);
                 $this->move($o, 'paid', "Received by {$o->recipient()} · ref {$req->receipt}");
+                $this->spendCardMoney($o);
 
                 return null;
             }
@@ -600,6 +611,32 @@ class RampOrders
             Ledger::debit($this->ledger->account($this->rails->account($req->rail, 'collect')), $gross - $charge),
             $charge && ! $customerPays ? Ledger::debit($this->ledger->account('5130'), $charge) : null,
         ]));
+    }
+
+    /**
+     * How much of a wallet payment of $cents is card money leaving Sharet. Card money is counted as spent last (kinder
+     * to the customer): only what goes beyond their other money. Businesses pay at top-up instead, so never here.
+     */
+    public function cardPart(User $user, int $cents): int
+    {
+        if ($user->is_business_wallet || $user->card_funded <= 0) {
+            return 0;
+        }
+        $balance = $this->walletBalance($user);
+        $card = min((int) $user->card_funded, $balance);
+
+        return max(0, min($cents, $card, $cents - ($balance - $card)));
+    }
+
+    /** A paid payout spent card money: count it off, never below what is left in the wallet. */
+    private function spendCardMoney(RampOrder $o): void
+    {
+        $part = (int) ($o->destination['card_part'] ?? 0);
+        if ($part <= 0 || ! $o->user) {
+            return;
+        }
+        $u = User::whereKey($o->user_id)->lockForUpdate()->first();
+        $u->forceFill(['card_funded' => max(0, min((int) $u->card_funded - $part, $this->walletBalance($u)))])->save();
     }
 
     /**
