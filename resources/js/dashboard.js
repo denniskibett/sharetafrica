@@ -16,14 +16,17 @@ export async function getJson(url, params = {}) {
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
     });
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw Object.assign(new Error(body.message || `Request failed (${res.status})`), { status: res.status, code: body.code, redirect: body.redirect });
+    }
     return res.json();
 }
 
 export function dataTable({ url, perPage = 10, filters = {}, sort = '' } = {}) {
     return {
         url, rows: [], meta: { current_page: 1, last_page: 1, total: 0, from: 0, to: 0 }, stats: {}, extra: {},
-        search: '', perPage, page: 1, sort, filters: { ...filters }, loading: true, error: '', selected: [],
+        search: '', perPage, page: 1, sort, filters: { ...filters }, loading: true, error: '', errorLink: null, selected: [],
         init() {
             this.load();
             this.$watch('search', () => { clearTimeout(this._t); this._t = setTimeout(() => { this.page = 1; this.load(); }, 300); });
@@ -32,7 +35,7 @@ export function dataTable({ url, perPage = 10, filters = {}, sort = '' } = {}) {
             window.addEventListener('table-reload', () => this.load());
         },
         async load() {
-            this.loading = true; this.error = '';
+            this.loading = true; this.error = ''; this.errorLink = null;
             try {
                 const body = await getJson(this.url, { search: this.search, per_page: this.perPage, page: this.page, sort: this.sort, ...this.filters });
                 this.rows = body.data ?? [];
@@ -40,7 +43,12 @@ export function dataTable({ url, perPage = 10, filters = {}, sort = '' } = {}) {
                 this.stats = body.stats ?? {};
                 this.extra = body.extra ?? {};
                 this.selected = [];
-            } catch (e) { this.error = 'Could not load this list. Check your connection and try again.'; }
+            } catch (e) {
+                if (e.code === 'two_factor') { this.error = 'Confirm it\'s you to see this list.'; this.errorLink = { label: 'Enter your code', url: e.redirect }; }
+                else if (e.status >= 500) this.error = 'Couldn\'t load this list (server error).';
+                else if (e.status) this.error = e.message || 'Couldn\'t load this list.';
+                else this.error = 'Couldn\'t reach Sharet. Check your connection.';
+            }
             this.loading = false;
         },
         go(p) { if (p >= 1 && p <= this.meta.last_page && p !== this.page) { this.page = p; this.load(); } },
@@ -112,6 +120,8 @@ export function chart({ url = null, options = null, params = {}, height = 300 } 
                 xaxis: { axisBorder: { show: false }, axisTicks: { show: false } },
                 yaxis: { labels: { formatter: (v) => (Number.isInteger(v) ? v.toLocaleString() : v) } },
                 ...spec,
+                // counts (people, cases): only whole-number ticks, never 0.2 / 0.4
+                ...(spec?.yaxis?.integers ? { yaxis: { ...spec.yaxis, labels: { formatter: (v) => (Number.isInteger(v) ? v.toLocaleString() : '') } } } : {}),
                 ...t,
                 chart: { height, fontFamily: 'Outfit Variable, Outfit', toolbar: { show: false }, zoom: { enabled: false }, ...t.chart, ...(spec?.chart ?? {}), type: spec?.type ?? 'bar' },
             };

@@ -105,7 +105,13 @@ class FunnelTest extends TestCase
 
         $report = Funnel::report(30);
         $this->assertSame(2, $report['signups']); // the admin is staff: left out
-        $this->assertSame(['signed_up' => 2, 'email_verified' => 1, 'first_money_out' => 1], collect($report['steps'])->whereIn('step', ['signed_up', 'email_verified', 'first_money_out'])->pluck('people', 'step')->all());
+        $this->assertEquals(['signed_up' => 2, 'email_verified' => 1, 'first_money_out' => 1], collect($report['steps'])->whereIn('step', ['signed_up', 'email_verified', 'first_money_out'])->pluck('people', 'step')->all());
+        // the path: whoever paid passed every step before it, so no step is above the one before (never "200%")
+        $path = collect($report['steps'])->reject(fn ($r) => $r['side'])->values();
+        $this->assertSame([2, 1, 1, 1, 1], $path->pluck('people')->all());
+        $this->assertTrue($path->every(fn ($r) => $r['of_previous'] === null || $r['of_previous'] <= 100));
+        $this->assertNull(collect($report['steps'])->firstWhere('step', 'email_verified')['of_previous']);   // a side step: share of sign-ups only
+        $this->assertSame('id_submitted', $report['biggest_drop']['step']);
         $this->assertSame(50, collect($report['steps'])->firstWhere('step', 'email_verified')['of_signups']);
 
         $this->actingAs($admin)->get('/admin/analytics')->assertOk()

@@ -50,7 +50,7 @@
           <tr><td colspan="{{ $span }}" class="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</td></tr>
         </template>
         <template x-if="error">
-          <tr><td colspan="{{ $span }}" class="px-6 py-12 text-center text-sm text-red-600 dark:text-red-400"><span x-text="error"></span> <button type="button" @click="load()" class="ml-2 font-medium underline">Retry</button></td></tr>
+          <tr><td colspan="{{ $span }}" class="px-6 py-12 text-center text-sm text-red-600 dark:text-red-400"><span x-text="error"></span> <a x-show="errorLink" :href="errorLink?.url" class="ml-2 font-medium underline" x-text="errorLink?.label"></a> <button type="button" x-show="!errorLink" @click="load()" class="ml-2 font-medium underline">Retry</button></td></tr>
         </template>
         <template x-if="!loading && !error && !rows.length">
           <tr><td colspan="{{ $span }}" class="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400">{{ $empty ?? 'Nothing here yet.' }}<span x-show="search"> No match for "<span x-text="search"></span>".</span></td></tr>

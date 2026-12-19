@@ -66,9 +66,13 @@ class SupportDeskTest extends TestCase
     public function test_sla_shows_time_left_then_overdue(): void
     {
         $case = $this->aCase();
-        $this->assertMatchesRegularExpression('/^00:(29|30)$/', $case->slaLeft());
+        $this->assertMatchesRegularExpression('/^(29|30)m left$/', $case->slaLeft());
+        $this->assertSame('warning', $case->slaTone());   // the last hour: amber
         $this->travel(45)->minutes();
-        $this->assertStringEndsWith(' OVER', $case->fresh()->slaLeft());
+        $this->assertMatchesRegularExpression('/^Overdue 1[45]m$/', $case->fresh()->slaLeft());
+        $this->assertSame('error', $case->fresh()->slaTone());
+        $this->travel(47)->days();   // was "+1147:39 OVER"
+        $this->assertSame('Overdue 47 days', $case->fresh()->slaLeft());
         $this->actingAs($this->agent())->getJson('/ops/support')->assertJsonPath('stats.breached', 1);
     }
 }

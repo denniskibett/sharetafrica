@@ -33,7 +33,7 @@ class VerificationsController extends Controller
             return view('admin.verifications.index', compact('people', 'tab', 'counts'));
         }
         $people = User::where('kyc_review', $tab)->orderBy('updated_at', $tab === 'pending' ? 'asc' : 'desc')
-            ->paginate(25, ['id', 'name', 'email', 'phone', 'kyc_level', 'updated_at'])->withQueryString();
+            ->paginate(25, ['id', 'name', 'email', 'phone', 'kyc_level', 'kyc', 'kyc_submitted_at', 'updated_at'])->withQueryString();
 
         return view('admin.verifications.index', compact('people', 'tab', 'counts'));
     }

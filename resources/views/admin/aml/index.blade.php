@@ -34,8 +34,8 @@
           </div>
           <ul class="flex flex-wrap gap-2">@foreach ($c->hits as $h)<li class="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{{ $h['label'] }}</li>@endforeach</ul>
           <div class="flex flex-wrap items-end gap-2">
-            <form method="POST" action="{{ route('admin.aml.approve', $c) }}" class="flex items-end gap-2">@csrf<input name="note" placeholder="Why it's fine (optional)" class="{{ $input }} w-64" aria-label="Note"><button class="{{ $dark }}">Approve</button></form>
-            <form method="POST" action="{{ route('admin.aml.reject', $c) }}" class="flex items-end gap-2">@csrf<input name="note" required placeholder="Why it's stopped" class="{{ $input }} w-64" aria-label="Reason"><button class="{{ $soft }}">Stop it</button></form>
+            <form method="POST" action="{{ route('admin.aml.approve', $c) }}" class="flex min-w-0 flex-wrap items-end gap-2">@csrf<input name="note" placeholder="Why it's fine (optional)" class="{{ $input }} w-full min-w-0 sm:w-64" aria-label="Note"><button class="{{ $dark }}">Approve</button></form>
+            <form method="POST" action="{{ route('admin.aml.reject', $c) }}" class="flex min-w-0 flex-wrap items-end gap-2">@csrf<input name="note" required placeholder="Why it's stopped" class="{{ $input }} w-full min-w-0 sm:w-64" aria-label="Reason"><button class="{{ $soft }}">Stop it</button></form>
           </div>
         </div>
       @empty
@@ -61,12 +61,15 @@
     <div class="{{ $card }} space-y-4 p-5">
       <h2 class="text-lg font-semibold text-gray-800 dark:text-white/90">Watch list</h2>
       <p class="text-sm text-gray-500">Payments to or from anything here are blocked before they move.</p>
-      <form method="POST" action="{{ route('admin.aml.watch') }}" class="grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
+      {{-- two rows in any card width: Type + Value, then Reason + Add (one row of four ran off the card at ~1040px) --}}
+      <form method="POST" action="{{ route('admin.aml.watch') }}" class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-2">
         @csrf
-        <select name="type" class="{{ $input }}" aria-label="Type">@foreach (\App\Models\AmlWatch::TYPES as $k => $t)<option value="{{ $k }}">{{ $t }}</option>@endforeach</select>
-        <input name="value" required placeholder="0712 345 678" class="{{ $input }}" aria-label="Value">
-        <input name="reason" required placeholder="Why" class="{{ $input }}" aria-label="Reason">
-        <button class="{{ $dark }}">Add</button>
+        <select name="type" class="{{ $input }} min-w-0 w-full" aria-label="Type">@foreach (\App\Models\AmlWatch::TYPES as $k => $t)<option value="{{ $k }}">{{ $t }}</option>@endforeach</select>
+        <input name="value" required placeholder="0712 345 678" class="{{ $input }} min-w-0 w-full" aria-label="Value">
+        <div class="col-span-2 flex min-w-0 gap-2">
+          <input name="reason" required placeholder="Why" class="{{ $input }} min-w-0 flex-1" aria-label="Reason">
+          <button class="{{ $dark }} shrink-0">Add</button>
+        </div>
       </form>
       <ul class="divide-y divide-gray-100 text-sm dark:divide-gray-800">
         @forelse ($watch as $w)

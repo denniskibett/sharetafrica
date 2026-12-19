@@ -101,4 +101,19 @@ class KycRulesTest extends TestCase
         $this->assertTrue($active->fresh()->hasRole('individual'));
         $this->assertTrue($merchant->fresh()->hasRole('merchant'));
     }
+
+    public function test_waiting_time_counts_from_when_the_id_was_sent_not_from_the_last_change(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-19 10:00:00');
+        $p = User::factory()->create(['name' => 'QA Vista']);
+        $p->forceFill(['kyc' => encrypt(['review' => ['status' => 'pending', 'at' => '2026-11-20T17:39:23+00:00']]), 'kyc_review' => 'pending'])->save();
+        $p->forceFill(['kyc_reminders' => ['2026-12-15T17:48:34+00:00']])->save();   // a reminder touched the row on 15 Dec
+
+        $this->assertSame('2026-11-20', KycRules::submittedAt($p->fresh())->toDateString());
+        $this->assertSame('4 weeks', KycRules::waited(KycRules::submittedAt($p->fresh())));
+        $this->assertSame('4 days', KycRules::waited(\Illuminate\Support\Carbon::parse('2026-12-15 08:00')));
+
+        $this->actingAs($this->staff('standard'))->get('/admin/verifications')->assertOk()
+            ->assertSee('Sent 20 Nov', false)->assertSee('waiting 4 weeks')->assertDontSee('15 Dec');
+    }
 }

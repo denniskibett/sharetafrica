@@ -24,7 +24,7 @@
       <p class="font-medium text-red-800 dark:text-red-200">{{ $kycRules['overdue']->count() }} waiting more than {{ $kycRules['hours'] }} hours. Staff get an email about these once a day until someone decides.</p>
       <ul class="mt-2 space-y-1 text-red-900 dark:text-red-100">
         @foreach ($kycRules['overdue'] as $c)
-          <li><a href="{{ $c['url'] }}" class="underline">{{ $c['name'] }}</a> · {{ $c['kind'] }} · waiting {{ $c['since']->diffForHumans(null, true) }}</li>
+          <li><a href="{{ $c['url'] }}" class="underline">{{ $c['name'] }}</a> · {{ $c['kind'] }} · sent {{ $c['since']->timezone('Africa/Nairobi')->format('j M') }}, waiting {{ \App\Support\KycRules::waited($c['since']) }}</li>
         @endforeach
       </ul>
     </div>
@@ -107,7 +107,8 @@
           <span class="block truncate font-medium text-gray-900 dark:text-white">{{ $p->name }}</span>
           <span class="block truncate text-xs text-gray-500">{{ $p->email }}{{ $p->phone ? ' · '.$p->phone : '' }}</span>
         </span>
-        <span class="shrink-0 text-xs text-gray-500">{{ $p->updated_at?->timezone('Africa/Nairobi')->format('j M, H:i') }}</span>
+        @php($sent = \App\Support\KycRules::submittedAt($p))
+        <span class="shrink-0 text-right text-xs text-gray-500">{{ $tab === 'pending' ? 'Sent' : 'Updated' }} {{ ($tab === 'pending' ? $sent : $p->updated_at)?->timezone('Africa/Nairobi')->format('j M, H:i') }}@if ($tab === 'pending' && $sent)<span class="block">waiting {{ \App\Support\KycRules::waited($sent) }}</span>@endif</span>
       </a>
     @empty
       <p class="px-5 py-10 text-center text-sm text-gray-500">{{ $tab === 'pending' ? 'Nobody is waiting. Everyone who sent their photos passed the checks or has been reviewed.' : 'Nobody here.' }}</p>

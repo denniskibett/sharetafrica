@@ -15,10 +15,14 @@
     ];
     $figure ??= $format !== 'raw';
     $text = match ($format) { 'money' => "sharet.money($value)", 'raw' => "($value) ?? '—'", default => "sharet.number($value)" };
+    // until the page's JSON arrives the value is undefined: show a shimmer, never a "0" that reads as real money or people
+    // (or the list it belongs to has finished loading, so a figure the page doesn't send still settles instead of shimmering)
+    $ready = "(($value) !== undefined || (typeof loading !== 'undefined' && loading === false))";
 @endphp
 <div {{ $attributes->merge(['class' => 'ui-card rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6']) }}>
   <div class="flex items-start justify-between gap-3">
-    <h4 @class(['stat-num' => $figure, 'text-lg font-bold leading-7 text-gray-800 dark:text-white/90 md:text-xl' => ! $figure]) x-text="{{ $text }}">—</h4>
+    <span x-show="!{{ $ready }}" class="mt-1 block h-8 w-24 animate-pulse rounded-lg bg-gray-200 dark:bg-white/10" aria-hidden="true"></span>
+    <h4 x-show="{{ $ready }}" x-cloak @class(['stat-num' => $figure, 'text-lg font-bold leading-7 text-gray-800 dark:text-white/90 md:text-xl' => ! $figure]) x-text="{{ $ready }} ? {{ $text }} : ''"></h4>
     @if ($icon)
       <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full {{ $tones[$tone] ?? $tones['violet'] }}">
         <x-dynamic-component :component="'heroicon-o-'.$icon" class="h-5 w-5" />
@@ -35,7 +39,8 @@
               x-text="(({{ $delta }}) >= 0 ? '+' : '') + ({{ $delta }}) + '%'"></span>
       @endif
       @if ($hint)
-        <span class="text-xs text-gray-500 dark:text-gray-400" x-text="{{ $hint }}"></span>
+        <span x-show="!{{ $ready }}" class="block h-3 w-16 animate-pulse rounded bg-gray-200 dark:bg-white/10" aria-hidden="true"></span>
+        <span x-show="{{ $ready }}" class="text-xs text-gray-500 dark:text-gray-400" x-text="{{ $ready }} ? ({{ $hint }}) : ''"></span>
       @endif
     </div>
   </div>

@@ -152,11 +152,15 @@ class DashboardController extends Controller
 
     protected function signupsChart(int $days, ?string $only = null): array
     {
-        $lanes = $only && isset(People::LANES[$only]) ? [$only => People::LANES[$only]] : People::LANES;
+        // every sign-up is in exactly one series, so the bars add up to the real total ("Not chosen yet": no lane picked)
+        $lanes = $only && isset(People::LANES[$only]) ? [$only => People::LANES[$only]] : People::LANES + ['none' => 'Not chosen yet'];
         $series = collect($lanes)->map(fn ($label, $lane) => ['name' => $label, 'data' => People::signupSeries($days, $lane)[1]])->values();
         [$labels] = People::signupSeries($days);
 
-        return ['type' => 'area', 'series' => $series, 'xaxis' => ['categories' => $labels, 'tickAmount' => min($days, 10)]];
+        return ['type' => 'bar', 'series' => $series, 'chart' => ['stacked' => true],
+            'plotOptions' => ['bar' => ['columnWidth' => '60%', 'borderRadius' => 2]],
+            'xaxis' => ['categories' => $labels, 'tickAmount' => min($days, 10)],
+            'yaxis' => ['min' => 0, 'stepSize' => 1, 'decimalsInFloat' => 0, 'integers' => true]];   // whole people only
     }
 
     protected function lanesChart(): array

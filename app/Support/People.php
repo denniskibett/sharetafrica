@@ -47,19 +47,29 @@ class People
         return [$now, Table::delta($now, $before)];
     }
 
-    /** Daily sign-ups for the last $days days: [labels, counts]. */
+    /** The day people see: sign-ups are counted per day in Nairobi, not per server (UTC) day. */
+    public const TZ = 'Africa/Nairobi';
+
+    /**
+     * Daily sign-ups for the last $days days: [labels, counts]. $lane: one lane, 'none' for people who haven't chosen
+     * one yet (undecided or empty: most new sign-ups), null for everyone.
+     */
     public static function signupSeries(int $days = 30, ?string $lane = null): array
     {
-        $from = now()->subDays($days - 1)->startOfDay();
-        $rows = User::query()->when($lane, fn ($q) => $q->where('intent', $lane))
-            ->where('created_at', '>=', $from)
-            ->selectRaw('date(created_at) as d, count(*) as n')->groupBy('d')->pluck('n', 'd');
+        $today = now(self::TZ)->startOfDay();
+        $from = $today->copy()->subDays($days - 1);
+        $byDay = User::query()
+            ->when($lane === 'none', fn ($q) => $q->where(fn ($w) => $w->whereNull('intent')->orWhereNotIn('intent', array_keys(self::LANES))))
+            ->when($lane && $lane !== 'none', fn ($q) => $q->where('intent', $lane))
+            ->where('created_at', '>=', $from->copy()->utc())
+            ->pluck('created_at')
+            ->countBy(fn ($at) => $at->copy()->timezone(self::TZ)->toDateString());
 
         $labels = $counts = [];
         foreach (range($days - 1, 0) as $ago) {
-            $d = now()->subDays($ago);
+            $d = $today->copy()->subDays($ago);
             $labels[] = $d->format('j M');
-            $counts[] = (int) ($rows[$d->toDateString()] ?? 0);
+            $counts[] = (int) ($byDay[$d->toDateString()] ?? 0);
         }
 
         return [$labels, $counts];
