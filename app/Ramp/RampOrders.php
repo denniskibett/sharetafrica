@@ -206,6 +206,9 @@ class RampOrders
      */
     public function topUpByCard(User $user, string $amount): array
     {
+        if (! \App\Integrations\Cloud9\Cloud9Rail::cardsEnabled()) {
+            throw ValidationException::withMessages(['amount' => 'Card top-ups aren\'t available yet. Add money by M-PESA or from your bank app.']);
+        }
         $order = $this->topUp($user, $amount);
         $req = DB::transaction(function () use ($order) {
             $o = RampOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();

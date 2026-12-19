@@ -152,7 +152,12 @@ class MobileApiTest extends TestCase
         $this->postJson('/api/mobile/v1/requests/'.$open['id'].'/decline', [], $this->h($theirs))->assertOk();
 
         // With Cloud9 connected: account number and card
-        \App\Models\Integration::create(['company_id' => null, 'provider' => 'cloud9', 'enabled' => true, 'credentials' => ['environment' => 'sandbox', 'api_key' => 'tokenTestabc', 'wallet_id' => '7VXW9MJD']]);
+        $c9 = \App\Models\Integration::create(['company_id' => null, 'provider' => 'cloud9', 'enabled' => true, 'credentials' => ['environment' => 'sandbox', 'api_key' => 'tokenTestabc', 'wallet_id' => '7VXW9MJD']]);
+        // cards stay hidden and refused until Cloud9 has enabled them and staff switch them on (live said "not enabled" on 17 Dec)
+        $this->getJson('/api/mobile/v1/me', $this->h($token))->assertJsonPath('add_ways', ['mpesa', 'account']);
+        $this->postJson('/api/mobile/v1/add-money/card', ['amount' => '1000'], $this->h($token, 'card-off-1'))->assertStatus(422);
+        $c9->forceFill(['credentials' => $c9->credentials + ['cards' => 'on']])->save();
+        \Illuminate\Support\Facades\Cache::flush();
         \Illuminate\Support\Facades\Http::fake([
             '*/paybill_accounts/' => \Illuminate\Support\Facades\Http::response(['account_id' => 'A1', 'paybill_number' => '123456', 'account' => 482915]),
             '*/checkout/sessions/' => \Illuminate\Support\Facades\Http::response(['checkout_id' => 'K7', 'checkout_url' => 'https://pay.example/k7', 'charge' => '35.00']),

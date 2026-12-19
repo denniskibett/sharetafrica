@@ -31,7 +31,7 @@ class PersonalCloud9Test extends TestCase
         $this->seed(LedgerAccountSeeder::class);
         $this->orders = app(RampOrders::class);
         Integration::create(['company_id' => null, 'provider' => 'cloud9', 'enabled' => true, 'credentials' => [
-            'environment' => 'sandbox', 'api_key' => 'tokenTestabc', 'payin_secret' => 'in-secret', 'payout_secret' => 'out-secret', 'wallet_id' => '7VXW9MJD',
+            'environment' => 'sandbox', 'api_key' => 'tokenTestabc', 'payin_secret' => 'in-secret', 'payout_secret' => 'out-secret', 'wallet_id' => '7VXW9MJD', 'cards' => 'on',
         ]]);
     }
 
@@ -121,10 +121,17 @@ class PersonalCloud9Test extends TestCase
     public function test_receive_panel_offers_the_new_ways_only_once_cloud9_is_connected(): void
     {
         $juma = $this->person();
-        $this->actingAs($juma)->get('/dashboard')->assertOk()->assertSee('My account number')->assertSee('Debit or credit card')->assertSee('Get my account number')->assertDontSee('Cloud9');
+        $this->actingAs($juma)->get('/dashboard')->assertOk()->assertSee('M-PESA menu or your bank app')->assertSee('Debit or credit card')->assertSee('Get my account number')->assertSee('Bank app')->assertDontSee('Cloud9');
+
+        // cards off (Cloud9 hasn't enabled them): the card option is hidden, the bank-app way stays
+        $c9 = Integration::where('provider', 'cloud9')->first();
+        $c9->forceFill(['credentials' => ['cards' => 'off'] + $c9->credentials])->save();
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->get('/dashboard')->assertOk()->assertSee('M-PESA menu or your bank app')->assertDontSee('Debit or credit card');
 
         Integration::where('provider', 'cloud9')->delete();
-        $this->get('/dashboard')->assertOk()->assertDontSee('My account number')->assertDontSee('Debit or credit card');
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->get('/dashboard')->assertOk()->assertDontSee('M-PESA menu or your bank app')->assertDontSee('Debit or credit card');
     }
 
     public function test_a_paybill_payment_with_a_hidden_number_is_still_credited_and_a_missed_one_can_be_replayed(): void

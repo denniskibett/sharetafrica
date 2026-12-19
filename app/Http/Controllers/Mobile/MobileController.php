@@ -137,7 +137,7 @@ class MobileController extends Controller
             'unfreeze' => \App\Support\Freeze::state($user),   // null, or pending / rejected with words for the person
             'account_number' => ($a = \App\Support\AccountNumber::for($user, create: false)) ? $a + ['formatted' => \App\Support\AccountNumber::format($a['account'])] : null,
             'add_ways' => array_values(array_filter(['mpesa', filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null) ? 'account' : null,
-                filled(\App\Services\Integrations::credentials('cloud9')['api_key'] ?? null) ? 'card' : null]))]);
+                \App\Integrations\Cloud9\Cloud9Rail::cardsEnabled() ? 'card' : null]))]);
     }
 
     /** Your own account number on Sharet's paybill (made the first time). */
