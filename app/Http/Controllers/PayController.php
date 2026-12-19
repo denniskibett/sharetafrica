@@ -77,10 +77,13 @@ class PayController extends Controller
         $limits = config('pricing.limits.'.($me->kyc_level ?: 'none')) ?? config('pricing.limits.none');
         $today = (int) RampOrder::where('user_id', $me->id)->where('destination_type', '!=', 'wallet')->where('created_at', '>=', now('Africa/Nairobi')->startOfDay()->utc())
             ->whereIn('status', ['collecting', 'paying', 'paid', 'refunding'])->sum('total');
+        // a saved payee's name wins over the raw number (v2.28)
+        $saved = \App\Models\Payee::where('user_id', $me->id)->get(['type', 'dest_key', 'name'])->mapWithKeys(fn ($p) => [$p->type.':'.$p->dest_key => $p->name]);
         $recent = RampOrder::where('user_id', $me->id)->where('status', 'paid')->where('destination_type', '!=', 'wallet')->latest('id')->limit(20)->get()
             ->each(fn ($o) => $o->destination = \Illuminate\Support\Arr::except($o->destination ?? [], RampOrder::META_KEYS))
             ->unique(fn ($o) => json_encode($o->destination))->take(4)
-            ->map(fn ($o) => ['label' => $o->destination_type === 'sharet' ? '@'.$o->destination['handle'] : $o->recipient(), 'icon' => $o->present()['icon'],
+            ->map(fn ($o) => ['label' => $saved[$o->destination_type.':'.\App\Support\Payees::key($o->destination_type, $o->destination)]
+                ?? ($o->destination_type === 'sharet' ? '@'.$o->destination['handle'] : $o->recipient()), 'icon' => $o->present()['icon'],
                 'payload' => ['mode' => 'send'] + ($o->destination_type === 'sharet' ? ['to' => '@'.$o->destination['handle']] : ['type' => $o->destination_type, 'dest' => $o->destination])])->values();
 
         return [
