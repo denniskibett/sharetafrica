@@ -67,7 +67,7 @@ if [ "$MODE" = rollback ]; then
   [ -n "$PREV" ] || { echo "No previous release found."; exit 1; }
   say "Rolling back to $PREV"
   # In place, like a deploy: public_html stays the same folder (its code is replaced, storage/ is kept)
-  run "set -e; cp -al $LIVE $SITE/releases/rolled-back-$STAMP; $SYNC $PREV/ $LIVE/; cd $LIVE; rm -f bootstrap/cache/*.php; sudo -u $OWNER $PHP artisan optimize; /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || true"
+  run "set -e; cp -al $LIVE $SITE/releases/rolled-back-$STAMP; $SYNC $PREV/ $LIVE/; chmod 755 $LIVE; cd $LIVE; rm -f bootstrap/cache/*.php; sudo -u $OWNER $PHP artisan optimize; /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || true"
   say "Files rolled back. Restore the database from $SITE/backups/ if the release changed data."
   exit 0
 fi
@@ -92,6 +92,7 @@ fi
 # Ship a frozen copy of that commit, built there, never the working folder
 SRC=$(mktemp -d "${TMPDIR:-/tmp}/sharet-release.XXXXXX")
 git worktree add -q --detach "$SRC" "$REF"
+chmod 755 "$SRC"   # mktemp makes it 700, and rsync -a would carry that onto public_html: LiteSpeed then answers 403 (19 Dec)
 trap 'git worktree remove --force "$SRC" >/dev/null 2>&1 || true' EXIT
 ln -s "$PWD/node_modules" "$SRC/node_modules"
 npm ci --silent
@@ -142,6 +143,7 @@ run "set -e
   sudo -u $OWNER $PHP artisan down --retry=5 >/dev/null || true
   trap 'cd $LIVE && sudo -u $OWNER $PHP artisan up >/dev/null' EXIT
   $SYNC $RELEASE/ $LIVE/
+  chmod 755 $LIVE   # never group- or world-writable: LiteSpeed refuses to serve from such a folder
   [ -L public/storage ] || sudo -u $OWNER ln -s ../storage/app/public public/storage
   rm -f bootstrap/cache/*.php
   sudo -u $OWNER $PHP artisan optimize
@@ -159,7 +161,7 @@ if [ "$DRY" = 0 ]; then
   done
   if [ "$failed" = 1 ]; then
     say "A page did not answer 200: copying the previous release back"
-    remote "set -e; cp -al $LIVE $SITE/releases/failed-$STAMP; $SYNC $SITE/releases/previous-$STAMP/ $LIVE/; cd $LIVE; rm -f bootstrap/cache/*.php; sudo -u $OWNER $PHP artisan optimize >/dev/null; /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || true"
+    remote "set -e; cp -al $LIVE $SITE/releases/failed-$STAMP; $SYNC $SITE/releases/previous-$STAMP/ $LIVE/; chmod 755 $LIVE; cd $LIVE; rm -f bootstrap/cache/*.php; sudo -u $OWNER $PHP artisan optimize >/dev/null; /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || true"
     echo "Live site restored. The failed release is in $SITE/releases/failed-$STAMP; migrations that ran are in the database (backup: $BACKUP)."
     exit 1
   fi
