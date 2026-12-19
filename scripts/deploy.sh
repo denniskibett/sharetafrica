@@ -5,6 +5,12 @@
 #   scripts/deploy.sh --dry-run   # show what would happen, change nothing on the server
 #   scripts/deploy.sh             # archive live, upload a new release folder, migrate, swap in
 #   scripts/deploy.sh --rollback  # put the previous release back (database restore is manual, see below)
+#   scripts/deploy.sh --rollback-to v2.26.0   # put any tagged version back (a full deploy of that tag, backup first)
+#
+# Versions (19 Dec): VERSION holds the version being deployed and RELEASES.md must have a "## v<version>" section
+# for it. A deploy is tagged v<version> in git (and pushed), so every live version can be put back later. The code
+# shipped is a frozen copy of the commit (a git worktree), never the working folder, so edits made while a deploy
+# runs can't leak into it.
 #
 # What it does, in order:
 #   1. Checks: clean git tree, tests, fresh asset build.
@@ -35,16 +41,19 @@ RELEASE=$SITE/releases/$STAMP
 BACKUP=$SITE/backups/$STAMP
 DRY=0
 MODE=deploy
+TARGET=""
 # Copies a release's code over public_html in place. Never touches storage/ (uploads, logs, sessions) or the
 # public/storage link; bootstrap/cache is rebuilt by artisan optimize afterwards.
 SYNC="rsync -a --delete --exclude=/storage/ --exclude=/public/storage --exclude=/bootstrap/cache/"
 
-for arg in "$@"; do
-  case $arg in
+while [ $# -gt 0 ]; do
+  case $1 in
     --dry-run) DRY=1 ;;
     --rollback) MODE=rollback ;;
-    *) echo "Unknown option $arg"; exit 1 ;;
+    --rollback-to) MODE=version; TARGET="${2:-}"; shift ;;
+    *) echo "Unknown option $1"; exit 1 ;;
   esac
+  shift
 done
 
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
@@ -64,10 +73,30 @@ if [ "$MODE" = rollback ]; then
 fi
 
 say "1. Local checks"
-[ -z "$(git status --porcelain)" ] || { echo "Commit or stash your changes first."; exit 1; }
-php -d memory_limit=1G vendor/bin/phpunit --testsuite Feature >/dev/null 2>&1 || echo "  (some tests fail; known failures are listed in docs/v2/DEPLOY.md, continuing)"
-npm ci --silent && npm run build >/dev/null
-echo "  commit $(git rev-parse --short HEAD), assets built"
+if [ "$MODE" = version ]; then
+  # Put an older version back: that tag's code goes through the same safe steps (backup, migrate, swap, check)
+  [ -n "$TARGET" ] && git rev-parse -q --verify "refs/tags/$TARGET" >/dev/null || { echo "No such version tag: '$TARGET'. Known: $(git tag -l 'v2.*' | tr '\n' ' ')"; exit 1; }
+  REF=$TARGET
+  VERSION=${TARGET#v}
+else
+  [ -z "$(git status --porcelain)" ] || { echo "Commit or stash your changes first."; exit 1; }
+  [ -f VERSION ] || { echo "No VERSION file."; exit 1; }
+  VERSION=$(tr -d ' \n' < VERSION)
+  grep -q "^## v$VERSION" RELEASES.md || { echo "RELEASES.md has no '## v$VERSION' section: say what this version changes."; exit 1; }
+  if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && [ "$(git rev-list -n1 "v$VERSION")" != "$(git rev-parse HEAD)" ]; then
+    echo "v$VERSION is already a different commit: bump VERSION (and RELEASES.md) first."; exit 1
+  fi
+  REF=$(git rev-parse HEAD)
+  php -d memory_limit=1G vendor/bin/phpunit --testsuite Feature >/dev/null 2>&1 || echo "  (some tests fail; known failures are listed in docs/v2/DEPLOY.md, continuing)"
+fi
+# Ship a frozen copy of that commit, built there, never the working folder
+SRC=$(mktemp -d "${TMPDIR:-/tmp}/sharet-release.XXXXXX")
+git worktree add -q --detach "$SRC" "$REF"
+trap 'git worktree remove --force "$SRC" >/dev/null 2>&1 || true' EXIT
+ln -s "$PWD/node_modules" "$SRC/node_modules"
+npm ci --silent
+(cd "$SRC" && npm run build >/dev/null)
+echo "  v$VERSION · commit $(git rev-parse --short "$REF") · assets built from that commit"
 
 say "2. Back up the live site and database to $BACKUP"
 # Backups hold customer data and secrets: only root may read them (other sites share this server)
@@ -79,12 +108,13 @@ run "umask 077 && mkdir -p $BACKUP && chmod 700 $SITE/backups $BACKUP && cd $LIV
 
 say "3. Upload release to $RELEASE"
 if [ "$DRY" = 1 ]; then
-  rsync -azn --stats --exclude-from=scripts/deploy-exclude.txt ./ "$HOST:$RELEASE/" | tail -15
+  rsync -azn --stats --exclude-from=scripts/deploy-exclude.txt --exclude=/node_modules "$SRC/" "$HOST:$RELEASE/" | tail -15
 else
   remote "mkdir -p $RELEASE"
-  rsync -az --exclude-from=scripts/deploy-exclude.txt ./ "$HOST:$RELEASE/"
+  rsync -az --exclude-from=scripts/deploy-exclude.txt --exclude=/node_modules "$SRC/" "$HOST:$RELEASE/"
   # Built assets are git-ignored but must ship
-  rsync -az public/build/ "$HOST:$RELEASE/public/build/"
+  rsync -az "$SRC/public/build/" "$HOST:$RELEASE/public/build/"
+  remote "echo '$VERSION' > $RELEASE/VERSION"
 fi
 
 say "4. Prepare the release (env, uploads, packages, migrations)"
@@ -135,4 +165,10 @@ if [ "$DRY" = 0 ]; then
   fi
 fi
 
-say "Done. Backup: $BACKUP   Previous release: $SITE/releases/previous-$STAMP"
+# The version log on the server, and the git tag: every live version can be put back with --rollback-to
+run "echo '$(date -u +%FT%TZ) v$VERSION $(git rev-parse --short "$REF") $MODE backup=$BACKUP' >> $SITE/releases/VERSIONS.log"
+if [ "$DRY" = 0 ] && [ "$MODE" = deploy ] && ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+  git tag -a "v$VERSION" "$REF" -m "Sharet v$VERSION (deployed $(date -u +%F))" && git push -q origin "v$VERSION" || echo "  (tag v$VERSION not pushed: push it by hand)"
+fi
+
+say "Done: v$VERSION is live. Backup: $BACKUP   Previous release: $SITE/releases/previous-$STAMP"
