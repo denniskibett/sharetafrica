@@ -185,6 +185,21 @@ class MyBusinessesTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('Personal')->assertSee(route('businesses.create'), false);
     }
 
+    public function test_the_new_home_renders_its_pieces_for_personal_and_business(): void
+    {
+        [$u, $c] = $this->owner('Wanjiku Mwangi', '1500');
+        $this->actingAs($u);
+        // inside the business: its name and badge, its own wallet, no personal figures or personal actions
+        $this->get('/dashboard')->assertOk()->assertSee('Habari, Wanjiku')->assertSee('Available balance')->assertSee($c->name)->assertSee('Business')
+            ->assertSee('Fund this business')->assertSee('Back to Personal')->assertDontSee('Pay again')->assertDontSee('Fees and charges');
+        // personal: balance card with its four actions, this month, pay again, the payments table with both references
+        $u->forceFill(['company_id' => null])->save();
+        $this->get('/dashboard')->assertOk()->assertSee('Habari, Wanjiku')->assertSee('Available balance')->assertSee('Add money')->assertSee('Send or pay')
+            ->assertSee('Request')->assertSee('Withdraw')->assertSee('This month')->assertSee('Money in')->assertSee('Fees and charges')->assertSee('Statement')
+            ->assertSee('Pay again')->assertSee('Recent payments')->assertSee('Sharet ref')->assertSee('M-PESA / bank ref')->assertSee('All activity');
+        $this->getJson(route('pay.index'))->assertOk();
+    }
+
     // ------------------------------------------------------------------ fund: M-PESA
 
     public function test_add_money_to_the_business_collects_from_the_owners_phone_into_the_business_wallet(): void
