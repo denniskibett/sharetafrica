@@ -59,5 +59,6 @@
   </footer>
 </div>
 @stack('scripts')
+@include('dev.switcher')
 </body>
 </html>

@@ -421,3 +421,10 @@ Route::middleware(['auth', 'permission:admin.system'])->get('admin/messages', fu
     return view('admin.messages.index', ['messages' => $q->paginate(50)->withQueryString(),
         'totals' => \App\Models\MessageLog::where('triggered_at', '>', now()->subDay())->selectRaw('channel, status, count(*) as n')->groupBy('channel', 'status')->get()]);
 })->name('admin.messages.index');
+
+// LOCAL ONLY: passwordless "log in as" and role switcher (App\Support\DevLogin). Never registered in production; the
+// controller also 404s unless APP_ENV=local and DEV_LOGIN=true.
+if (\App\Support\DevLogin::routesLoaded()) {
+    Route::get('/dev/roles', [\App\Http\Controllers\DevLoginController::class, 'index'])->name('dev.roles');
+    Route::get('/dev/login-as/{user}', [\App\Http\Controllers\DevLoginController::class, 'loginAs'])->name('dev.login-as');
+}

@@ -65,7 +65,7 @@
     <section class="rounded-2xl border border-app-line bg-app-panel p-4">
       <div class="flex flex-wrap items-center gap-4">
         <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-app-tile"><x-heroicon-o-building-storefront class="h-6 w-6" /></span>
-        <span class="min-w-0 flex-1">
+        <span class="min-w-[11rem] flex-1">
           <span class="block font-semibold">{{ $myBusinesses->isNotEmpty() ? 'Your businesses' : 'Run a business?' }}</span>
           <span class="block text-sm text-app-muted">{{ $myBusinesses->isNotEmpty() ? $myBusinesses->map(fn ($m) => $m->company->name)->implode(' · ') : 'Add it from here: its own wallet, kept apart from your personal money.' }}</span>
         </span>
