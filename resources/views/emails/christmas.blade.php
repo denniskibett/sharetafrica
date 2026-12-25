@@ -26,5 +26,6 @@
 <tr><td class="px" style="background:#0A0A0C;padding:22px 36px;font-family:'Inter Tight','Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#C9C9C2">Sharet Africa · Nairobi, Kenya<br>support@sharet.africa · sharet.africa<br><br>You are receiving this because you have a Sharet account. <a href="{{ $unsubscribeUrl }}" style="color:#C9C9C2;text-decoration:underline">Unsubscribe</a></td></tr>
 </table>
 </td></tr></table>
+@if ($seenUrl ?? null)<img src="{{ $seenUrl }}" width="1" height="1" alt="" style="display:block;border:0">@endif
 </body>
 </html>

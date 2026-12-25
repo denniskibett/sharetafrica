@@ -109,6 +109,8 @@ class DashboardNav
                     ['label' => 'Enquiries', 'route' => 'admin.contact.index', 'icon' => 'inbox-arrow-down', 'tone' => 'sky', 'can' => 'waiting_list.invite'],
                     ['label' => 'Email designs', 'route' => 'admin.emails.index', 'icon' => 'envelope', 'tone' => 'rose', 'can' => 'admin.system',
                         'active' => ['admin.emails.*']],
+                    ['label' => 'Greetings', 'route' => 'admin.greetings.index', 'icon' => 'calendar-days', 'tone' => 'amber', 'can' => 'admin.system',
+                        'active' => ['admin.greetings.*']],
                     ['label' => 'Security', 'route' => 'admin.security.index', 'icon' => 'shield-check', 'tone' => 'rose', 'can' => 'admin.system',
                         'active' => ['admin.security.*', 'securitykit.*']],
                     ['label' => 'Integrations', 'route' => 'integrations.index', 'icon' => 'puzzle-piece', 'tone' => 'violet', 'can' => 'integrations.manage', 'company' => true],

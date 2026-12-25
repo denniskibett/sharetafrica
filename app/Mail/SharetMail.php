@@ -249,17 +249,24 @@ class SharetMail extends Mailable
         ]);
     }
 
-    /** Sample of each email for the preview page. */
-    public static function christmas(User $user, string $unsubscribeUrl): self
+    public static function christmas(User $user, string $unsubscribeUrl, ?string $seenUrl = null): self
     {
         return new self('Merry Christmas from Sharet', [
             'view' => 'emails.christmas',
             'text' => 'emails.christmas-text',
             'firstName' => strtok(trim((string) ($user->first_name ?: $user->name)), ' ') ?: 'there',
             'unsubscribeUrl' => $unsubscribeUrl,
+            'seenUrl' => $seenUrl,
         ]);
     }
 
+    /** A day on the greetings calendar (App\Support\Greeting::mail). $words has subject, heading, body1 and body2. */
+    public static function greeting(string $key, string $alt, array $words, string $unsubscribeUrl, ?string $seenUrl = null): self
+    {
+        return new self($words['subject'], $words + ['view' => 'emails.greeting', 'text' => 'emails.greeting-text', 'key' => $key, 'alt' => $alt, 'unsubscribeUrl' => $unsubscribeUrl, 'seenUrl' => $seenUrl]);
+    }
+
+    /** Sample of each email for the preview page. */
     public static function previews(): array
     {
         $user = new User(['name' => 'Amina Wanjiru', 'email' => 'amina@example.com']);

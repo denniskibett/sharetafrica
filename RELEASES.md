@@ -15,7 +15,10 @@ back; the database stays as it is (migrations only add, so older code runs on it
   run, 20 a minute; run again for the rest). Skips business wallet accounts, rejected, suspended, frozen and switched-off
   accounts, and anyone who unsubscribed. Nobody gets it twice. Shown on Administration › Email designs.
 - Unsubscribe link and mail-app button in greetings (`/unsubscribe/user/{id}`, signed). Account emails still go.
-- Migration (additive, rollback safe): `email_opt_outs`, `greeting_sends`.
+- Greetings calendar: 28 public holidays, special days and company days with their wording, at Administration › Greetings.
+  `emails:greeting` lists them; `emails:greeting <key>` counts, `--test=<email>`, `--send` (only on the day, unless `--any-day`).
+- Who was sent each greeting and who viewed it, from a 1x1 picture in the email (approximate).
+- Migrations (additive, rollback safe): `email_opt_outs`, `greeting_sends`, `greeting_occasions`.
 
 ## v2.33.0 (21 Dec 2026)
 - Home budget rings say what they mean: `budgets/summary` adds `month_label`, `days_left`, and per ring `set` and a
