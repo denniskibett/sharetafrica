@@ -429,3 +429,8 @@ if (\App\Support\DevLogin::routesLoaded()) {
     Route::get('/dev/roles', [\App\Http\Controllers\DevLoginController::class, 'index'])->name('dev.roles');
     Route::get('/dev/login-as/{user}', [\App\Http\Controllers\DevLoginController::class, 'loginAs'])->name('dev.login-as');
 }
+
+// Signed "Unsubscribe" link in greeting emails (App\Support\Greeting). A mail app's one-click POST has no session: the signature is the check.
+Route::get('/unsubscribe/user/{user}', [\App\Http\Controllers\EmailUnsubscribeController::class, 'show'])->whereNumber('user')->middleware(['signed', 'throttle:30,1,email-unsubscribe'])->name('email.unsubscribe');
+Route::post('/unsubscribe/user/{user}', [\App\Http\Controllers\EmailUnsubscribeController::class, 'store'])->whereNumber('user')->middleware(['signed', 'throttle:10,1,email-unsubscribe-go'])
+    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)->name('email.unsubscribe.go');

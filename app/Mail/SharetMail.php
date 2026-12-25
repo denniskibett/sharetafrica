@@ -26,7 +26,9 @@ class SharetMail extends Mailable
     public function headers(): \Illuminate\Mail\Mailables\Headers
     {
         if (! $this->thread) {
-            return new \Illuminate\Mail\Mailables\Headers;
+            $url = $this->data['unsubscribeUrl'] ?? null;
+
+            return new \Illuminate\Mail\Mailables\Headers(text: $url ? \App\Support\Greeting::headers($url) : []);
         }
         [$id, $root] = $this->thread;
 
@@ -253,7 +255,7 @@ class SharetMail extends Mailable
         return new self('Merry Christmas from Sharet', [
             'view' => 'emails.christmas',
             'text' => 'emails.christmas-text',
-            'firstName' => strtok(trim((string) $user->name), ' ') ?: 'there',
+            'firstName' => strtok(trim((string) ($user->first_name ?: $user->name)), ' ') ?: 'there',
             'unsubscribeUrl' => $unsubscribeUrl,
         ]);
     }

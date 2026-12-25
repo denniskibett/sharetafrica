@@ -10,6 +10,13 @@ back; the database stays as it is (migrations only add, so older code runs on it
 **DB restore needed to roll back past it**, also restore the database from the backup named in
 `/home/sharet.africa/releases/VERSIONS.log` on the server.
 
+## v2.34.0 (25 Dec 2026)
+- Christmas greeting to every user: `emails:christmas` counts verified people, `--test=<email>` sends one sample, `--send` sends (200 a
+  run, 20 a minute; run again for the rest). Skips business wallet accounts, rejected, suspended, frozen and switched-off
+  accounts, and anyone who unsubscribed. Nobody gets it twice. Shown on Administration › Email designs.
+- Unsubscribe link and mail-app button in greetings (`/unsubscribe/user/{id}`, signed). Account emails still go.
+- Migration (additive, rollback safe): `email_opt_outs`, `greeting_sends`.
+
 ## v2.33.0 (21 Dec 2026)
 - Home budget rings say what they mean: `budgets/summary` adds `month_label`, `days_left`, and per ring `set` and a
   short `line` ("KES 6,500 left", "KES 200 over", "KES 1,000 saved", or "Set" when no limit). App 1.8.1 shows them.
