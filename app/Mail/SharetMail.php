@@ -11,7 +11,7 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Every Sharet email, all on the emails.message template. Add new ones as named constructors
+ * Every Sharet email, on the emails.message template unless $data['view'] names another. Add new ones as named constructors
  * and list them in previews() so they show up on Administration › Email designs.
  */
 class SharetMail extends Mailable
@@ -43,7 +43,7 @@ class SharetMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: 'emails.message', with: $this->data + ['subjectLine' => $this->subjectLine]);
+        return new Content(view: $this->data['view'] ?? 'emails.message', text: $this->data['text'] ?? null, with: $this->data + ['subjectLine' => $this->subjectLine]);
     }
 
     /**
@@ -248,6 +248,16 @@ class SharetMail extends Mailable
     }
 
     /** Sample of each email for the preview page. */
+    public static function christmas(User $user, string $unsubscribeUrl): self
+    {
+        return new self('Merry Christmas from Sharet', [
+            'view' => 'emails.christmas',
+            'text' => 'emails.christmas-text',
+            'firstName' => strtok(trim((string) $user->name), ' ') ?: 'there',
+            'unsubscribeUrl' => $unsubscribeUrl,
+        ]);
+    }
+
     public static function previews(): array
     {
         $user = new User(['name' => 'Amina Wanjiru', 'email' => 'amina@example.com']);
@@ -273,6 +283,7 @@ class SharetMail extends Mailable
             'password-reset' => ['Password reset', self::passwordReset('https://sharet.africa/reset-password/…')],
             'email-code' => ['Sign-up: email code', self::emailCode('482913')],
             'verify-email' => ['Verify email address', self::verifyEmail('https://sharet.africa/verify-email/…')],
+            'christmas' => ['Christmas greeting', self::christmas($user, 'https://sharet.africa/unsubscribe/…')],
             'test' => ['Test email (Integrations › Email)', self::test($user, 'smtp.example.com')],
         ];
     }
